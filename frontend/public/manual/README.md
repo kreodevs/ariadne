@@ -139,7 +139,7 @@ Servidor por **Streamable HTTP** (puerto 8080, path /mcp). Para usarlo en Cursor
 - **get_project_analysis** — Informes por modo (incl. `seguridad`); MCP usa `POST /projects/.../analyze` o `POST /repositories/.../analyze` según proyecto vs `roots[].id`; multi-root: `currentFilePath` → `idePath`.
 - **validate_before_edit** — OBLIGATORIO antes de editar: devuelve impacto + contrato en un solo llamado.
 - **semantic_search** — Búsqueda por palabra clave en componentes, funciones y archivos (`query`, `projectId`, `limit`).
-- **analyze_local_changes** — Pre-flight check: revisa `git diff --cached` contra el grafo; devuelve tabla de impacto (tipo, elemento, impacto, riesgo ALTO/MEDIO/BAJO). Requiere `workspaceRoot` o `stagedDiff`.
+- **detect_changes** — Pre-flight check de impacto (modos `staged`/`unstaged`/`all`); `analyze_local_changes` es su alias deprecado. Revisa el diff contra el grafo; devuelve tabla de impacto (tipo, elemento, impacto, riesgo ALTO/MEDIO/BAJO). Requiere `workspaceRoot` o `stagedDiff`.
 
 Para invocar el MCP desde una **aplicación (código)** en lugar de desde un IDE —HTTP, JSON-RPC, autenticación y parseo de respuestas— ver [ayuda-mcp-rest.md](ayuda-mcp-rest.md).
 

@@ -32,6 +32,7 @@ dist-ssr
 # Generated help docs — copied from docs/ by scripts/copy-docs.sh (predev/prebuild).
 # Source of truth lives in docs/; do not commit these build artifacts.
 # Note: only the files copy-docs.sh produces; other public/*.md are hand-maintained.
+/public/ayuda-guia.md
 /public/ayuda-mcp.md
 /public/ayuda-skills.md
 /public/ayuda-manual.md

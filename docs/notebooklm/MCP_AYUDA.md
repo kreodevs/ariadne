@@ -4,6 +4,8 @@ Guía para configurar el MCP AriadneSpecs Oracle en Cursor. Permite a la IA cons
 
 **Entorno:** [ariadne.kreoint.mx](https://ariadne.kreoint.mx)
 
+> **Si eres desarrollador** y quieres el paso a paso (Cursor, Claude Code, revisión de cambios y comentario de impacto en PRs), empieza por la [Guía para desarrolladores](/ayuda/guia). Esta página es la referencia de herramientas y configuración del MCP.
+
 ---
 
 ## 1. Configuración Rápida: Zero-Config (Recomendada)
@@ -27,6 +29,8 @@ npx -y github:kreodevs/ariadne link --server https://ariadne.kreoint.mx --token 
 |---|---|---|---|
 | **Local (Dev)** | `http://localhost:3002` *(Default)* | Opcional | Cuando tienes Ariadne corriendo en tu propia computadora (`pnpm run dev:ingest`). |
 | **Dokploy (Prod)** | `https://ariadne.kreoint.mx` | **Obligatorio:** Secret MCP (`ari_...`) | Cuando Ariadne está desplegado en Dokploy / VPS. |
+
+> 🏢 **Fork u organización distinta:** si tu organización usa su propio fork (p. ej. `imjmedia/ariadne`), cambia `kreodevs` por tu organización en el comando `npx github:…`.
 
 > 🔑 **¿Dónde obtengo mi token `ari_...`?**
 > Entra a `https://ariadne.kreoint.mx` ➔ clic en tu **Perfil** (arriba a la derecha) ➔ copia tu **Secret MCP**.
@@ -97,7 +101,7 @@ Reiniciar Cursor. Listo.
 
 ---
 
-## 2. Otras opciones
+## 2.1 Otras opciones
 
 | Caso | Config |
 |------|--------|
@@ -114,6 +118,7 @@ Reiniciar Cursor. Listo.
 | `validate_before_edit` | **Obligatorio** antes de editar: impacto + contrato en un solo llamado |
 | `sync_local_file` | Sincronización delta local instantánea desde el buffer/disco hacia FalkorDB (<50ms) |
 | `detect_changes` | Análisis de blast radius pre-commit (símbolos afectados y nivel de riesgo) |
+| `review_diff` | Revisión profunda con IA de un diff o URL de PR (GitHub): hallazgos por severidad y confianza. Ver la [Guía para desarrolladores](/ayuda/guia) |
 | `semantic_search` | Búsqueda híbrida con Ego-Graphs topológicos a 1 salto y expansión léxica ES ↔ EN |
 | `get_component_graph` | Árbol de dependencias de un componente |
 | `get_legacy_impact` | Ver qué se rompe si modificas un nodo |

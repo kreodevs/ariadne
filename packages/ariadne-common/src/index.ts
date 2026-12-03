@@ -29,6 +29,8 @@ export {
   parseChangedFilesFromDiff,
   parseDiffMode,
   parseDiffSymbols,
+  parseDiffSymbolsByFile,
+  type FileSymbolChanges,
   type DetectChangesResult,
   type DetectChangesSummary,
   type DiffMode,
@@ -36,6 +38,17 @@ export {
   type SymbolChangeKind,
   type SymbolImpactRow,
 } from './diff-impact.js';
+export {
+  PR_IMPACT_MARKER,
+  PR_IMPACT_MAX_SYMBOLS,
+  buildPrImpactResult,
+  collectPrImpactCandidates,
+  prImpactKey,
+  renderPrImpactMarkdown,
+  type DependentsLookup,
+  type PrImpactResult,
+  type PrImpactRow,
+} from './pr-impact.js';
 export {
   GRAPH_NAME,
   SHADOW_GRAPH_NAME,

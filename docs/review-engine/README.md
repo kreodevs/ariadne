@@ -15,7 +15,7 @@ IDE (cualquiero) → MCP Client
  │
  ▼
 Servidor MCP Ariadne (mcp-ariadne)
- │ POST /api/internal/review/diff
+ │ POST /review/diff   (vía API: /api/review/diff)
  ▼
 Ingest Service (review module)
  │
@@ -226,6 +226,40 @@ F002 requiere actualizar 12 callers existentes.
 
 ---
 
+## 💬 Comentario de impacto en PRs (determinístico)
+
+Variante sin LLM de la Fase 3: un workflow de GitHub publica **un único comentario** (que se actualiza en cada push) con el impacto del PR sobre el grafo de la rama base.
+
+```
+PR → .github/actions/pr-impact → POST /api/review/impact (Bearer ari_…) → comentario sticky
+```
+
+- **Endpoint:** `POST /review/impact` en ingest (`/api/review/impact` vía API). Body `{ diff, projectId? }`; responde `{ result, markdown }`.
+- **Consulta al grafo por (ruta, nombre)**, no solo por nombre: evita falsos positivos con nombres comunes. Dependientes = `CALLS|RENDERS*1..3`, excluyendo los del mismo archivo. Los símbolos modificados o eliminados que no se encuentran se reportan como "no indexados" (no se cuentan).
+- **Ruido controlado:** con riesgo BAJO y sin avisos no se crea comentario (si ya existe, se actualiza).
+- **Fail-open:** cualquier error solo emite un `::warning::`; nunca bloquea el merge. Los PRs de forks no tienen secretos y se omiten.
+- **Uso en otro repo** (la acción debe ser accesible a la organización):
+
+```yaml
+on: { pull_request: { types: [opened, synchronize, reopened] } }
+permissions: { contents: read, pull-requests: write }
+jobs:
+  impact:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: <ORGANIZACION>/ariadne/.github/actions/pr-impact@master   # p. ej. imjmedia/ariadne
+        with:
+          ariadne-url: ${{ vars.ARIADNE_URL }}
+          ariadne-token: ${{ secrets.ARIADNE_TOKEN }}
+          github-token: ${{ github.token }}
+```
+
+- **Secretos:** `ARIADNE_URL` (variable) y `ARIADNE_TOKEN` (Secret MCP `ari_…` de un usuario **bot con rol `developer`** (no admin; Ariadne solo tiene los roles `admin` y `developer`)). El proyecto se toma de `.ariadne-project` o de `project-id`.
+- **Limitaciones de la v1:** extracción de símbolos por regex (funciones, clases, componentes y métodos de clase; no decoradores ni tipos); no avisa si el grafo está desactualizado ni analiza rupturas de contrato (`check_breaking_changes`).
+
 ## 🗺️ Roadmap de Implementación
 
 ### Fase 1 — Core (esta iteración)
@@ -246,7 +280,7 @@ F002 requiere actualizar 12 callers existentes.
 - [ ] Reporte JSON machine-readable
 
 ### Fase 3 — Integración con PRs
-- [ ] Publicación automática como comentario en PR
+- [x] Publicación automática como comentario en PR (variante determinística, ver arriba; el reporte LLM de `review_diff` aún no se publica)
 - [ ] Webhook que detecta PRs nuevos
 - [ ] Badge de confianza en el PR
 

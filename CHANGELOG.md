@@ -11,6 +11,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/).
 
 ### Added
 
+- **Comentario de impacto de Ariadne en PRs (determinístico, sin LLM):** nuevo `POST /review/impact` en ingest (`/api/review/impact` vía API, que ahora enruta `/api/review` al ingest) y acción de GitHub `.github/actions/pr-impact` + workflow `pr-impact.yml` que publican y actualizan un único comentario con los símbolos modificados/eliminados y sus dependientes en el grafo. Consulta por (ruta, nombre) para evitar colisiones, detecta métodos de clase (`parseDiffSymbolsByFile` en `ariadne-common`), es fail-open y no comenta si el riesgo es bajo. Requiere `ARIADNE_URL` (variable) y `ARIADNE_TOKEN` (secreto, usuario bot con rol developer). Ver `docs/review-engine/README.md`.
+- **Guía para desarrolladores en Ayuda** (`docs/manual/GUIA_DESARROLLADORES.md`, nueva primera sección `/ayuda/guia`, ahora destino por defecto de `/ayuda`): conexión con Cursor y Claude Code, flujo diario, revisión de cambios (`detect_changes`, `review_diff`), comentario de impacto en PRs y su activación por repo. `MCP_AYUDA.md` enlaza a la guía, documenta `review_diff` y corrige la numeración duplicada de secciones.
 - **`scripts/link.mjs` ahora se genera desde `services/mcp-ariadne/src/cli.ts` con esbuild** (`scripts/bundle-link.mjs`), eliminando la implementación duplicada de `ariadne link`. `npm run build` del MCP (Dockerfile del MCP, Dockerfile del frontend, `deploy-build.sh`, CI y publicación) ejecuta `tsc` + el bundle (`dist/link.mjs`); `pnpm run build:link` actualiza el archivo versionado que usa `npx github:...`; `check:link` falla en CI (`ci-ingest-mcp`) y antes de `npm publish` si está desactualizado.
 - **`ariadne link` instala un hook git `post-commit` idempotente** (`services/mcp-ariadne/src/git-hook.ts`, duplicado en `scripts/link.mjs`): tras cada commit envía a `POST /repositories/local-sync/file` los archivos añadidos, modificados, renombrados y borrados, para sincronizar el grafo con commits de agentes o terminal sin esperar al webhook. Re-ejecutar `link` no duplica nada: actualiza su bloque entre marcadores, añade al final de hooks ajenos de shell sin tocarlos, respeta `core.hooksPath`/Husky/worktrees y no falla el commit si el ingest no responde. Ver `scripts/git-hooks/README.md`. Documentación actualizada: `README.md`, `AGENTS.md`, `docs/notebooklm/{MCP_AYUDA,INSTALACION_MCP_CURSOR,bitbucket_webhook,ingestion_flow}.md` y `services/mcp-ariadne/README.md`.
 - **Configuración Zero-Config de 1 Paso (`npx ariadne link` / `init`):**
@@ -45,6 +47,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/).
   - Formateado compacto en bloque TypeScript inyectado en el prompt de Cursor, eliminando alucinaciones de props y ahorrando miles de tokens de contexto.
 
 ### Changed
+
+- **Docs de Ayuda actualizados:** `SKILLS.md` y `frontend/public/{AGENTS.md,manual/README.md}` usan `detect_changes` (con `analyze_local_changes` como alias deprecado) y `SKILLS.md` añade `review_diff`, `validate_change_plan`, C4/export y un patrón de revisión pre-PR; `docs/manual/README.md` lista las 42 herramientas del MCP agrupadas; `INSTALACION_MCP_CURSOR.md` añade Claude Code, higiene del token, `.ariadne-project`, protocolo con dos gates y troubleshooting, y corrige la numeración duplicada. Los comandos `npx github:…` y la acción de PR indican que la organización puede ser `kreodevs` o la del fork (p. ej. `imjmedia`).
+- `DocViewer`: el estado de carga se deriva en render (sin `setState` síncrono dentro del efecto), lo que corrige el error `react-hooks/set-state-in-effect` de ese archivo.
+- `docs/review-engine/README.md`: corregida la ruta documentada del review engine (`/review/diff`, no `/api/internal/review/diff`).
 
 - **Identidad de Nodos Component & Props Inlined:**
   - Clave unívoca de `Component` ampliada a `{name, path, projectId, repoId}` con índice `CREATE INDEX FOR (c:Component) ON (c.path)`.

@@ -1,0 +1,27 @@
+# Comentario de impacto de Ariadne en PRs (dogfood). Otros repos usan la misma acción:
+#   uses: <organización>/ariadne/.github/actions/pr-impact@master   (p. ej. imjmedia/ariadne o kreodevs/ariadne)
+# Guía de uso: docs/manual/GUIA_DESARROLLADORES.md (§6). Secretos/variables requeridos: ARIADNE_URL (variable) y ARIADNE_TOKEN (secreto). Sin ellos el job se omite.
+name: PR impact
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  impact:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/pr-impact
+        with:
+          ariadne-url: ${{ vars.ARIADNE_URL }}
+          ariadne-token: ${{ secrets.ARIADNE_TOKEN }}
+          github-token: ${{ github.token }}

@@ -145,3 +145,46 @@ export async function queryBatchLegacyImpact(
   }
   return map;
 }
+
+/**
+ * Dependientes de un símbolo identificado por (ruta, nombre), para el comentario de impacto en PRs.
+ * `indexed=false` si el símbolo no existe en el grafo con esa ruta (evita colisiones por nombre).
+ * Excluye dependientes del mismo archivo (también cambian con el PR).
+ */
+export async function queryDependentsByPath(
+  name: string,
+  filePath: string,
+  projectId?: string,
+): Promise<{ indexed: boolean; count: number; sample: string[] }> {
+  return impactSemaphore.run(async () => {
+    const empty = { indexed: false, count: 0, sample: [] as string[] };
+    try {
+      const client = await getSharedClient();
+      if (!client) return empty;
+      const graph = client.selectGraph(resolveGraphNames(projectId)[0]);
+      const params: Record<string, string> = { name, path: filePath };
+      let nWhere = '';
+      if (projectId) {
+        params.projectId = projectId;
+        nWhere = ' AND (n.projectId = $projectId OR n.projectId IS NULL)';
+      }
+      const q =
+        `MATCH (n) WHERE n.name = $name AND n.path = $path${nWhere} ` +
+        `OPTIONAL MATCH (n)<-[:CALLS|RENDERS*1..3]-(dep) WHERE dep.path <> $path ` +
+        `RETURN count(DISTINCT n) AS found, count(DISTINCT dep) AS cnt, collect(DISTINCT dep.name)[0..5] AS sample`;
+      const res = (await graph.query(q, { params })) as { data?: Array<Record<string, unknown> | unknown[]> };
+      const row = (res.data ?? [])[0];
+      if (!row) return empty;
+      const get = (k: string, i: number) => (Array.isArray(row) ? row[i] : (row as Record<string, unknown>)[k]);
+      const found = Number(get('found', 0) ?? 0);
+      const sample = get('sample', 2);
+      return {
+        indexed: found > 0,
+        count: Number(get('cnt', 1) ?? 0),
+        sample: Array.isArray(sample) ? sample.map(String) : [],
+      };
+    } catch {
+      return empty;
+    }
+  });
+}
