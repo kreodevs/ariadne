@@ -78,9 +78,10 @@ npx -y github:kreodevs/ariadne link --server https://ariadne.kreoint.mx --token 
    - **Claude Code (`CLAUDE.md`):** Archivo de gobierno oficial en la raíz del proyecto para Claude CLI y Claude Desktop.
    - **Google Antigravity (`.agents/skills/ariadne/SKILL.md`):** Skill nativo con frontmatter YAML compatible con Antigravity.
    - **Universal (`AGENTS.md`):** Instrucciones canónicas para cualquier otro asistente (Windsurf, Aider, etc.).
-3. Registra `.ariadne/config.json` con los metadatos de sincronización del proyecto.
-4. Activa el **Live Watcher en segundo plano**: para sincronización continua de archivos locales en tiempo real con Write-Ahead Log (WAL).
-5. Instala (o actualiza) el **hook git `post-commit`**: sincroniza con el grafo los archivos de cada commit, incluidos los hechos por agentes o desde terminal. Idempotente: si ya existe su bloque lo actualiza sin duplicarlo; si el repo tenía un hook propio (p. ej. Husky) añade el bloque al final sin modificar lo previo; si el hook existente no es de shell, lo deja intacto y avisa. Respeta `core.hooksPath` y worktrees. Desactivar puntualmente: `ARIADNE_HOOK_DISABLE=1 git commit ...`. Ver [`scripts/git-hooks/README.md`](../../scripts/git-hooks/README.md).
+3. Crea `.ariadne-project` si el remoto git coincide exactamente con un repo indexado (no pisa uno existente).
+4. Registra `.ariadne/config.json` con los metadatos de sincronización del proyecto.
+5. Activa el **Live Watcher en segundo plano**: para sincronización continua de archivos locales en tiempo real con Write-Ahead Log (WAL).
+6. Instala (o actualiza) el **hook git `post-commit`**: sincroniza con el grafo los archivos de cada commit, incluidos los hechos por agentes o desde terminal. Idempotente: si ya existe su bloque lo actualiza sin duplicarlo; si el repo tenía un hook propio (p. ej. Husky) añade el bloque al final sin modificar lo previo; si el hook existente no es de shell, lo deja intacto y avisa. Respeta `core.hooksPath` y worktrees. Desactivar puntualmente: `ARIADNE_HOOK_DISABLE=1 git commit ...`. Ver [`scripts/git-hooks/README.md`](../../scripts/git-hooks/README.md).
 
 ### Claude Code
 
@@ -354,11 +355,12 @@ La IA debería poder invocar las herramientas del MCP. Si aparecen errores de co
 
 ## 6. Herramientas disponibles
 
-El MCP expone **42 herramientas**. Las que más se usan:
+El MCP expone **43 herramientas**. Las que más se usan:
 
 | Herramienta | Uso típico |
 |------------------------|--------------------------------------------------------|
 | `list_known_projects` | Al inicio: mapear IDs de repos a nombres |
+| `init_project` | Falta `.ariadne-project`: resuelve el proyecto por remoto git y devuelve el contenido del archivo |
 | `get_sync_status` | ¿El grafo está al día (`stale`)? Antes de confiar en resultados |
 | `semantic_search` | Búsqueda híbrida con Ego-Graphs a 1 salto y expansión léxica ES↔EN |
 | `find_similar_implementations` | Antes de escribir algo nuevo: ¿ya existe? |

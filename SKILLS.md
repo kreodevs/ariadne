@@ -14,6 +14,8 @@ list_known_projects()
 
 Returns project IDs, repo names, and branches. In multi-root projects, use `roots[].id` (the repo ID) as `projectId`, not the top-level project UUID. If you're already editing a file, pass `currentFilePath` instead of `projectId` — the server resolves it automatically.
 
+If the repo has no `.ariadne-project`, call `init_project(gitRemote)` with the output of `git remote get-url origin` and create the file it returns at the repo root (if it asks you to confirm the project, ask the user first).
+
 ## The 7 rules
 
 1. **Validate before editing** — Call `validate_before_edit(nodeName)` on **every** component or function before touching it. No exceptions. It returns dependents and the prop contract so you don't break things.
@@ -39,6 +41,7 @@ Returns project IDs, repo names, and branches. In multi-root projects, use `root
 | `semantic_search` | `query` | Hybrid vector+keyword search. Your main discovery tool. |
 | `find_similar_implementations` | `query` | Vector search for existing code similar to what you plan to write. |
 | `ask_codebase` | `question` | Natural language Q&A. Set `responseMode: "raw_evidence"` for structured output. Slow/expensive — route to specific tools when possible. |
+| `init_project` | `gitRemote` or `repoName` | Resolves the project of this repo from its git remote and returns the `.ariadne-project` content (read-only: you create the file; if it asks to confirm, ask the user first). |
 | `list_known_projects` | none | All indexed projects with IDs, names, repos, and branches. |
 
 ### Reading code

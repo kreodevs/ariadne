@@ -46,6 +46,7 @@ import {
   resolveDetectChangesDiff,
   type GraphClient,
 } from "./detect-changes-handler.js";
+import { runInitProject } from "./init-project-handler.js";
 
 const MCP_PATH = "/mcp";
 
@@ -434,7 +435,7 @@ Si existe \`.ariadne-project\` en la raíz del workspace, **léelo primero** y u
 
 Formato: \`{ "projectId": "uuid" }\`
 
-Si no hay .ariadne-project: el servidor puede inferir el proyecto vía ingest (heurística \`projectKey\`/\`repoSlug\` en la ruta del IDE) o vía el grafo Falkor. Ejecuta \`list_known_projects\` cuando necesites elegir explícitamente. Nunca inventes ni asumas IDs.
+Si no hay .ariadne-project: llama a \`init_project\` con el remoto git del repo (\`git remote get-url origin\`); devuelve el contenido exacto del archivo, créalo en la raíz del repo (si pide confirmar, pregunta al usuario). Como respaldo, el servidor puede inferir el proyecto vía ingest (heurística \`projectKey\`/\`repoSlug\` en la ruta del IDE) o vía el grafo Falkor. Ejecuta \`list_known_projects\` cuando necesites elegir explícitamente. Nunca inventes ni asumas IDs.
 
 ## Brownfield / The Forge (multi-root)
 
@@ -1284,6 +1285,20 @@ function createMcpServer(): Server {
             description: "Default: nest, react, prisma",
           },
         },
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "init_project",
+      description:
+        "Resuelve el proyecto Ariadne de un repo a partir de su remoto git y devuelve el contenido de `.ariadne-project`. Solo lectura: NO escribe en disco; crea tú el archivo en la raíz del repo. Si hay varias coincidencias o el propietario difiere (fork), pide confirmación al usuario antes de escribirlo. Usar cuando falta `.ariadne-project`.",
+      inputSchema: {
+        type: "object" as const,
+        properties: {
+          gitRemote: { type: "string", description: "Salida de `git remote get-url origin` (SSH o HTTPS)." },
+          repoName: { type: "string", description: "Alternativa a gitRemote: `propietario/repo`." },
+        },
+        required: [],
         additionalProperties: false,
       },
     },
@@ -5038,6 +5053,19 @@ LIMIT 100`;
 
   if (name === "analyze_local_changes") {
     return handleDetectChangesTool(args, "markdown");
+  }
+
+  // --- init_project ---
+  if (name === "init_project") {
+    const ingestUrl = process.env.INGEST_URL ?? process.env.ARIADNESPEC_INGEST_URL ?? "";
+    if (!ingestUrl) {
+      return { content: [{ type: "text", text: "INGEST_URL no está configurada en el MCP; no se pueden consultar los repos indexados." }], isError: true };
+    }
+    const r = await runInitProject(
+      { gitRemote: args?.gitRemote as string | undefined, repoName: args?.repoName as string | undefined },
+      ingestUrl,
+    );
+    return { content: [{ type: "text", text: r.text }], ...(r.isError ? { isError: true } : {}) };
   }
 
   // --- review_diff ---

@@ -115,6 +115,7 @@ Reiniciar Cursor. Listo.
 | Herramienta | Uso |
 |-------------|-----|
 | `list_known_projects` | Mapear IDs a nombres (ejecutar al inicio) |
+| `init_project` | Resuelve el proyecto de un repo por su remoto git y devuelve el contenido de `.ariadne-project` (solo lectura; la IA crea el archivo) |
 | `validate_before_edit` | **Obligatorio** antes de editar: impacto + contrato en un solo llamado |
 | `sync_local_file` | Sincronización delta local instantánea desde el buffer/disco hacia FalkorDB (<50ms) |
 | `detect_changes` | Análisis de blast radius pre-commit (símbolos afectados y nivel de riesgo) |
@@ -198,11 +199,13 @@ Contenido de `.ariadne-project`:
 }
 ```
 
-**Cómo obtener el `projectId`:** Pide *"Lista los proyectos indexados"* → la IA llama `list_known_projects` y te muestra el mapeo. Copia el `id` del proyecto que corresponda (por nombre o ruta). Para **`get_modification_plan`** con **multi-root**, copia el **`roots[].id` del repositorio objetivo** (p. ej. frontend): el ingest acepta ese UUID en `POST /projects/:id/modification-plan` y ancla el plan a ese repo; si solo pasas el `id` del proyecto Ariadne, el servicio puede usar el primer repo asociado.
+**Forma rápida:** `ariadne link` lo crea solo si el remoto git coincide con un repo indexado, o pídele a la IA *"Inicializa Ariadne en este repo"* → usa **`init_project`** con `git remote get-url origin`, devuelve el contenido exacto y la IA crea el archivo (si hay varias coincidencias o el propietario difiere —fork—, pregunta antes de escribirlo).
+
+**Cómo obtener el `projectId` a mano:** Pide *"Lista los proyectos indexados"* → la IA llama `list_known_projects` y te muestra el mapeo. Copia el `id` del proyecto que corresponda (por nombre o ruta). Para **`get_modification_plan`** con **multi-root**, copia el **`roots[].id` del repositorio objetivo** (p. ej. frontend): el ingest acepta ese UUID en `POST /projects/:id/modification-plan` y ancla el plan a ese repo; si solo pasas el `id` del proyecto Ariadne, el servicio puede usar el primer repo asociado.
 
 **Ventaja:** Una vez creado, la IA lo lee y usa ese `projectId` en todas las herramientas. No depende de inferencia ni se pierde entre conversaciones. Puedes commitearlo para que todo el equipo use el mismo proyecto.
 
-> Si no existe `.ariadne-project`, la IA inferirá el proyecto por `currentFilePath` (archivo abierto), lo cual puede fallar si cambias de contexto.
+> Si no existe `.ariadne-project`, la IA puede llamar a `init_project`; como último recurso inferirá el proyecto por `currentFilePath` (archivo abierto), lo cual puede fallar si cambias de contexto.
 
 **Opcional — Skill Cursor (recomendado):** Copia la skill AriadneSpecs a tu usuario para que aplique en cualquier proyecto:
 ```bash

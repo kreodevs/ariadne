@@ -10,6 +10,7 @@ Esta guía es para quien **programa** en un proyecto indexado por Ariadne. Aquí
 
 | Quiero… | Pídele a tu asistente (ejemplos) | Herramienta que se usa |
 |---|---|---|
+| Que el asistente use el proyecto correcto | *«Inicializa Ariadne en este repo»* | `init_project` |
 | Entender código que no escribí | *«Explícame cómo funciona la exportación a Excel»* · *«¿Qué componentes usa `Board`?»* | `ask_codebase`, `get_component_graph` |
 | Saber qué rompo si toco algo | *«Voy a modificar `Header`, ¿qué impacto tiene?»* | `validate_before_edit`, `get_legacy_impact` |
 | Cambiar la firma de una función con seguridad | *«Voy a quitar el parámetro `options` de `fetchData`, ¿rompe algo?»* | `check_breaking_changes`, `get_references` |
@@ -138,7 +139,15 @@ Para que la IA use siempre el proyecto correcto (sin adivinar), crea en la **ra�
 { "projectId": "uuid-del-proyecto" }
 ```
 
-La forma fácil: pídele a la IA *«Lista los proyectos indexados en Ariadne»* y luego *«Crea `.ariadne-project` con el projectId de [nombre]»*. Este archivo **sí conviene subirlo a git**: así todo el equipo (y el comentario automático del PR, §6) usan el mismo proyecto.
+**Casi nunca tendrás que crearlo a mano:**
+
+- **`ariadne link`** lo crea solo si el remoto git del repo coincide con un repo indexado en Ariadne (y no pisa uno existente).
+- **Pídeselo al asistente:** *«Inicializa Ariadne en este repo»* → usa la herramienta `init_project` con tu remoto git (`git remote get-url origin`), te devuelve el contenido exacto y el asistente crea el archivo. Si el remoto no coincide exactamente (por ejemplo un fork de otra organización) o hay varios proyectos posibles, te pregunta cuál es antes de escribir nada. Si el repo no está indexado, te lo dice: pide a un admin que lo registre.
+- **A mano:** *«Lista los proyectos indexados»* y luego *«Crea `.ariadne-project` con el projectId de [nombre]»*.
+
+`init_project` es de solo lectura: no escribe en tu disco, solo resuelve el proyecto.
+
+ Este archivo **sí conviene subirlo a git**: así todo el equipo (y el comentario automático del PR, §6) usan el mismo proyecto.
 
 ### 3.6 Comprueba que funciona
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ARCHIVO GENERADO — no editar a mano.
-// Fuente: services/mcp-ariadne/src/cli.ts (+ git-hook.ts). Regenerar: pnpm run build:link (raíz)
+// Fuente: services/mcp-ariadne/src/cli.ts (+ git-hook.ts, init-project-handler.ts, project-resolve.ts de ariadne-common). Regenerar: pnpm run build:link (raíz)
 // o `npm run sync:link` en services/mcp-ariadne.
 
 
@@ -126,6 +126,92 @@ async function installPostCommitHook(cwd) {
   return { status, hookPath };
 }
 
+// ../../packages/ariadne-common/src/project-resolve.ts
+function parseGitRemote(input) {
+  const raw = (input ?? "").trim();
+  if (!raw) return null;
+  let host = "";
+  let path = "";
+  const scp = /^(?:[^@\s/]+@)?([^:\s/]+):(?!\/\/)(.+)$/.exec(raw);
+  if (scp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
+    host = scp[1];
+    path = scp[2];
+  } else {
+    try {
+      const u = new URL(raw);
+      host = u.hostname;
+      path = u.pathname;
+    } catch {
+      return null;
+    }
+  }
+  const parts = path.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\.git$/i, "").split("/").filter(Boolean);
+  if (parts.length < 2 || !host) return null;
+  const repo = parts[parts.length - 1];
+  const owner = parts.slice(0, -1).join("/");
+  return { host: host.toLowerCase(), owner, repo };
+}
+var norm = (s) => s.trim().toLowerCase();
+function matchProjectsByRemote(ref, projects, standalone = []) {
+  const owner = norm(ref.owner);
+  const repo = norm(ref.repo);
+  const exact = /* @__PURE__ */ new Map();
+  const loose = /* @__PURE__ */ new Map();
+  const consider = (c, r) => {
+    if (norm(r.repoSlug) !== repo) return;
+    const bucket = norm(r.projectKey) === owner || owner.endsWith("/" + norm(r.projectKey)) ? exact : loose;
+    if (!bucket.has(c.projectId)) bucket.set(c.projectId, c);
+  };
+  for (const p of projects) {
+    for (const r of p.repositories ?? []) {
+      consider(
+        {
+          projectId: p.id,
+          projectName: p.name?.trim() || `${r.projectKey}/${r.repoSlug}`,
+          repoId: r.id,
+          repoName: `${r.projectKey}/${r.repoSlug}`,
+          standalone: false
+        },
+        r
+      );
+    }
+  }
+  for (const r of standalone) {
+    consider(
+      {
+        projectId: r.id,
+        projectName: `${r.projectKey}/${r.repoSlug}`,
+        repoId: r.id,
+        repoName: `${r.projectKey}/${r.repoSlug}`,
+        standalone: true
+      },
+      r
+    );
+  }
+  if (exact.size === 1) return { status: "exact", candidates: [...exact.values()] };
+  if (exact.size > 1) return { status: "ambiguous", candidates: [...exact.values()] };
+  if (loose.size > 0) return { status: "candidates", candidates: [...loose.values()] };
+  return { status: "none", candidates: [] };
+}
+function buildAriadneProjectFile(projectId) {
+  return JSON.stringify({ projectId }, null, 2) + "\n";
+}
+
+// src/init-project-handler.ts
+async function fetchKnownRepos(base, opts = {}) {
+  const f = opts.fetchFn ?? fetch;
+  const root = base.replace(/\/+$/, "");
+  const get = async (path) => {
+    const res = await f(`${root}${path}`, { headers: opts.headers, signal: AbortSignal.timeout(8e3) });
+    if (!res.ok) throw new Error(`HTTP ${res.status} en ${path}`);
+    return await res.json();
+  };
+  const projects = await get("/projects");
+  const repos = await get("/repositories");
+  const inProjects = new Set(projects.flatMap((p) => (p.repositories ?? []).map((r) => r.id)));
+  return { projects, standalone: repos.filter((r) => !inProjects.has(r.id)) };
+}
+
 // src/cli.ts
 var CANONICAL_AGENTS_MD = `# AGENTS.md \u2014 Ariadne Codebase Intelligence
 
@@ -138,6 +224,8 @@ list_known_projects()
 \`\`\`
 
 This gives you project IDs, repo names, and branches. Use the \`roots[].id\` (repo ID) as \`projectId\` in multi-root projects, not the project UUID. If you're editing a file, pass \`currentFilePath\` instead \u2014 the server infers the project.
+
+If the repo has no \`.ariadne-project\` file, call \`init_project(gitRemote)\` with the output of \`git remote get-url origin\` and create that file at the repo root with the content it returns (if it asks you to confirm the project, ask the user first).
 
 ## Core workflow
 
@@ -202,7 +290,7 @@ You are paired with **Ariadne MCP** \u2014 a FalkorDB-backed knowledge graph of 
 \`\`\`
 list_known_projects()
 \`\`\`
-Use the \`roots[].id\` as \`projectId\` in multi-root monorepos, or pass \`currentFilePath\` to let the server infer it.
+Use the \`roots[].id\` as \`projectId\` in multi-root monorepos, or pass \`currentFilePath\` to let the server infer it. If the repo has no \`.ariadne-project\`, call \`init_project(gitRemote)\` (from \`git remote get-url origin\`) and create the file it returns at the repo root.
 
 ## Core 2-Gate Workflow
 1. \`get_sync_status(projectId)\` \u2192 Check if the graph is up-to-date.
@@ -223,6 +311,7 @@ Use this skill whenever you explore architecture, plan changes, or modify code i
 
 ## Quick Reference Tools
 - \`list_known_projects()\`: Discover indexed projects and repository IDs.
+- \`init_project(gitRemote)\`: Resolve this repo's project and get the \`.ariadne-project\` content (read-only; you create the file).
 - \`semantic_search(query)\`: Vector + lexical search with 1-hop Ego-Graphs.
 - \`get_file_context(filePath)\`: File content + imports + exports.
 - \`get_modification_plan(userDescription)\`: Gate 1 planning (files to modify + business questions).
@@ -256,6 +345,34 @@ function parseArgs() {
     }
   }
   return { serverUrl: serverUrl.replace(/\/$/, ""), token, falkorHost };
+}
+async function ensureAriadneProjectFile(cwd, serverUrl, token, gitOrigin) {
+  const target = join(cwd, ".ariadne-project");
+  if (existsSync2(target)) {
+    console.log(`\u2139\uFE0F  .ariadne-project ya existe (no se sobreescribi\xF3).`);
+    return;
+  }
+  const ref = gitOrigin ? parseGitRemote(gitOrigin) : null;
+  if (!ref) {
+    console.log(`\u2139\uFE0F  Sin remoto git reconocible: omitido .ariadne-project (pide al asistente \x1B[33minit_project\x1B[0m).`);
+    return;
+  }
+  const isRemote = !serverUrl.includes("localhost") && !serverUrl.includes("127.0.0.1");
+  const base = isRemote ? `${serverUrl.replace(/\/mcp\/?$/, "").replace(/\/+$/, "")}/api` : serverUrl;
+  try {
+    const known = await fetchKnownRepos(base, token && isRemote ? { headers: { Authorization: `Bearer ${token}` } } : {});
+    const match = matchProjectsByRemote(ref, known.projects, known.standalone);
+    if (match.status === "exact") {
+      await writeFile2(target, buildAriadneProjectFile(match.candidates[0].projectId), "utf-8");
+      console.log(`\u2705 \x1B[32mCreado .ariadne-project\x1B[0m (proyecto "${match.candidates[0].projectName}"). Considera subirlo a git.`);
+    } else if (match.status === "none") {
+      console.log(`\u26A0\uFE0F  El repo ${ref.owner}/${ref.repo} no est\xE1 indexado en Ariadne: .ariadne-project omitido. Pide a un admin que lo registre.`);
+    } else {
+      console.log(`\u2139\uFE0F  ${match.candidates.length} proyecto(s) posibles para ${ref.owner}/${ref.repo}: pide al asistente \x1B[33minit_project\x1B[0m para confirmarlo.`);
+    }
+  } catch (e) {
+    console.log(`\u2139\uFE0F  No se pudo consultar los repos indexados (${e instanceof Error ? e.message : String(e)}): .ariadne-project omitido.`);
+  }
 }
 async function runAriadneLink() {
   const cwd = process.cwd();
@@ -373,6 +490,7 @@ async function runAriadneLink() {
   };
   await writeFile2(configJsonPath, JSON.stringify(ariadneConfig, null, 2) + "\n", "utf-8");
   console.log(`\u2705 \x1B[32mRegistrado .ariadne/config.json\x1B[0m`);
+  await ensureAriadneProjectFile(cwd, serverUrl, token, gitOrigin);
   const hook = await installPostCommitHook(cwd);
   const hookMsg = {
     installed: "\u2705 \x1B[32mInstalado hook git post-commit\x1B[0m",

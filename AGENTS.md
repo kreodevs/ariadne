@@ -8,7 +8,7 @@ You have access to **Ariadne MCP** — a knowledge graph of this codebase powere
 list_known_projects()
 ```
 
-This gives you project IDs, repo names, and branches. Use the `roots[].id` (repo ID) as `projectId` in multi-root projects, not the project UUID. If you're editing a file, pass `currentFilePath` instead — the server infers the project.
+This gives you project IDs, repo names, and branches. Use the `roots[].id` (repo ID) as `projectId` in multi-root projects, not the project UUID. If you're editing a file, pass `currentFilePath` instead — the server infers the project. If the repo has no `.ariadne-project`, call **`init_project`** with `git remote get-url origin` and create the file it returns.
 
 ## Core workflow
 

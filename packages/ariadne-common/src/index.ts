@@ -39,6 +39,16 @@ export {
   type SymbolImpactRow,
 } from './diff-impact.js';
 export {
+  buildAriadneProjectFile,
+  matchProjectsByRemote,
+  parseGitRemote,
+  type GitRemoteRef,
+  type KnownProject,
+  type KnownRepo,
+  type ProjectCandidate,
+  type ProjectMatch,
+} from './project-resolve.js';
+export {
   PR_IMPACT_MARKER,
   PR_IMPACT_MAX_SYMBOLS,
   buildPrImpactResult,
