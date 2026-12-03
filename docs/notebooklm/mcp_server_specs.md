@@ -41,6 +41,13 @@ Cuando el ingest/API despliegan **un grafo Redis/Falkor por `projectId`** (`Aria
 - **Argumentos:** Ninguno.
 - **Respuesta:** JSON con `[{ id, name, roots: [{ id, name, branch? }] }]`. `id` es el ID del **proyecto** (Ariadne). Cada `roots[].id` es el ID de un **repo**. Usa cualquiera como `projectId` en el resto de herramientas; el MCP distingue automáticamente según el endpoint que responda.
 
+### Tool: `init_project`
+
+- **Descripción:** Resuelve el proyecto Ariadne de un repo a partir de su remoto git y devuelve el contenido de `.ariadne-project`. **Solo lectura**: no escribe en disco; el asistente crea el archivo (`ariadne link` lo crea localmente).
+- **Argumentos:** `gitRemote` (salida de `git remote get-url origin`, SSH o HTTPS) **o** `repoName` (`propietario/repo`).
+- **Resolución:** normaliza el remoto y lo cruza con `projectKey/repoSlug` de `GET /projects` y `GET /repositories` (sin distinguir mayúsculas). Estados: `exact` (un proyecto: devuelve el archivo), `ambiguous` (varios proyectos), `candidates` (solo coincide el nombre del repo: fork u otro workspace) y `none` (no indexado). En los tres últimos casos **no** se debe escribir el archivo sin confirmación del usuario.
+- **Valor de `projectId`:** UUID del proyecto Ariadne (o del repo si es un repo suelto); en multi-root se indica además el `roots[].id` del repo.
+
 ### API Nest vs Falkor en herramientas de grafo
 
 Varias tools intentan primero el **servicio API Nest** (mismo criterio que el explorador: `GraphService`, fusión multi-shard, aristas `RENDERS` / `USES_HOOK` / `IMPORTS`, `graphHints`, impacto con ramas IMPORTS entre shards, etc.):

@@ -44,6 +44,7 @@
  * | `trace_reachability` | Alcance desde entrypoints (código muerto heurístico). |
  * | `check_export_usage` | Exports sin importadores. |
  * | `extract_design_tokens` | Parsing de tokens de diseño (Tailwind, CSS vars, theme). |
+ * | `init_project` | Resuelve el proyecto Ariadne por remoto git y devuelve el contenido de `.ariadne-project` (solo lectura). |
  * | `review_diff` | **Review Engine**: análisis multi-lente de cambios legacy (diff/PR → reporte con confianza). |
  * | `check_breaking_changes` | Heurística de ruptura si se quitan parámetros. |
  * | `find_similar_implementations` | Búsqueda semántica de implementaciones parecidas. |

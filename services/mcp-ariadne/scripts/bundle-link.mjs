@@ -23,7 +23,7 @@ const outIdx = args.indexOf("--out");
 const outFile = resolve(pkgRoot, outIdx >= 0 && args[outIdx + 1] ? args[outIdx + 1] : "dist/link.mjs");
 
 const HEADER = `// ARCHIVO GENERADO — no editar a mano.
-// Fuente: services/mcp-ariadne/src/cli.ts (+ git-hook.ts). Regenerar: pnpm run build:link (raíz)
+// Fuente: services/mcp-ariadne/src/cli.ts (+ git-hook.ts, init-project-handler.ts, project-resolve.ts de ariadne-common). Regenerar: pnpm run build:link (raíz)
 // o \`npm run sync:link\` en services/mcp-ariadne.
 `;
 
@@ -37,6 +37,9 @@ const result = await build({
   legalComments: "none",
   // El shebang lo conserva esbuild desde src/cli.ts (la banner va después).
   banner: { js: HEADER },
+  // `ariadne-common` (índice) arrastra pino y otras deps CJS; el link solo necesita la resolución de
+  // proyecto por remoto git, que es un módulo puro sin dependencias.
+  alias: { "ariadne-common": resolve(pkgRoot, "../../packages/ariadne-common/src/project-resolve.ts") },
   logLevel: "warning",
 });
 

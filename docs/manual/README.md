@@ -125,11 +125,11 @@ Tras cada sync (normal o resync), se ejecuta automáticamente el indexado de emb
 
 Servidor por **Streamable HTTP** (puerto 8080 en el contenedor, path `/mcp`). **Compose dev** expone **`127.0.0.1:9888`** → `8080` para no chocar con otros servicios en `:8080`. En Cursor: `url`: `http://127.0.0.1:9888/mcp`. En el host sin Docker: `PORT=8080 node dist/index.js` (tras `npm run build`) y `http://localhost:8080/mcp`.
 
-Herramientas expuestas (42), agrupadas por propósito. Detalle de parámetros en [mcp_server_specs.md](../notebooklm/mcp_server_specs.md); guía de uso para desarrolladores en [GUIA_DESARROLLADORES.md](GUIA_DESARROLLADORES.md).
+Herramientas expuestas (43), agrupadas por propósito. Detalle de parámetros en [mcp_server_specs.md](../notebooklm/mcp_server_specs.md); guía de uso para desarrolladores en [GUIA_DESARROLLADORES.md](GUIA_DESARROLLADORES.md).
 
 | Grupo | Herramientas |
 |-------|--------------|
-| **Descubrimiento** | `list_known_projects` (ejecutar al inicio), `semantic_search`, `find_similar_implementations`, `ask_codebase`, `query_graph` (Cypher de solo lectura) |
+| **Descubrimiento** | `list_known_projects` (ejecutar al inicio), `init_project` (proyecto por remoto git → contenido de `.ariadne-project`), `semantic_search`, `find_similar_implementations`, `ask_codebase`, `query_graph` (Cypher de solo lectura) |
 | **Lectura de código** | `get_file_content`, `get_file_context`, `get_definitions`, `get_references`, `get_implementation_details`, `get_functions_in_file`, `get_import_graph` |
 | **Arquitectura y contratos** | `get_component_graph`, `get_legacy_impact`, `get_contract_specs`, `generate_navigation_map`, `extract_design_tokens`, `get_c4_model`, `generate_c4_diagram`, `diff_c4_model` |
 | **Impacto (antes de editar)** | `validate_before_edit` (**obligatoria**), `get_affected_scopes`, `check_breaking_changes` |

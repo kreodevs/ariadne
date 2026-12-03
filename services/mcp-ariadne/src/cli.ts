@@ -13,6 +13,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve, join, basename } from "node:path";
 import { execSync } from "node:child_process";
 import { installPostCommitHook, type HookInstallStatus } from "./git-hook.js";
+import { buildAriadneProjectFile, matchProjectsByRemote, parseGitRemote } from "ariadne-common";
+import { fetchKnownRepos } from "./init-project-handler.js";
 
 const CANONICAL_AGENTS_MD = `# AGENTS.md — Ariadne Codebase Intelligence
 
@@ -25,6 +27,8 @@ list_known_projects()
 \`\`\`
 
 This gives you project IDs, repo names, and branches. Use the \`roots[].id\` (repo ID) as \`projectId\` in multi-root projects, not the project UUID. If you're editing a file, pass \`currentFilePath\` instead — the server infers the project.
+
+If the repo has no \`.ariadne-project\` file, call \`init_project(gitRemote)\` with the output of \`git remote get-url origin\` and create that file at the repo root with the content it returns (if it asks you to confirm the project, ask the user first).
 
 ## Core workflow
 
@@ -91,7 +95,7 @@ You are paired with **Ariadne MCP** — a FalkorDB-backed knowledge graph of thi
 \`\`\`
 list_known_projects()
 \`\`\`
-Use the \`roots[].id\` as \`projectId\` in multi-root monorepos, or pass \`currentFilePath\` to let the server infer it.
+Use the \`roots[].id\` as \`projectId\` in multi-root monorepos, or pass \`currentFilePath\` to let the server infer it. If the repo has no \`.ariadne-project\`, call \`init_project(gitRemote)\` (from \`git remote get-url origin\`) and create the file it returns at the repo root.
 
 ## Core 2-Gate Workflow
 1. \`get_sync_status(projectId)\` → Check if the graph is up-to-date.
@@ -113,6 +117,7 @@ Use this skill whenever you explore architecture, plan changes, or modify code i
 
 ## Quick Reference Tools
 - \`list_known_projects()\`: Discover indexed projects and repository IDs.
+- \`init_project(gitRemote)\`: Resolve this repo's project and get the \`.ariadne-project\` content (read-only; you create the file).
 - \`semantic_search(query)\`: Vector + lexical search with 1-hop Ego-Graphs.
 - \`get_file_context(filePath)\`: File content + imports + exports.
 - \`get_modification_plan(userDescription)\`: Gate 1 planning (files to modify + business questions).
@@ -150,6 +155,36 @@ function parseArgs() {
   }
 
   return { serverUrl: serverUrl.replace(/\/$/, ""), token, falkorHost };
+}
+
+/** Crea `.ariadne-project` si falta y el remoto git coincide de forma exacta con un repo indexado. Nunca falla el link. */
+async function ensureAriadneProjectFile(cwd: string, serverUrl: string, token: string, gitOrigin: string | null): Promise<void> {
+  const target = join(cwd, ".ariadne-project");
+  if (existsSync(target)) {
+    console.log(`ℹ️  .ariadne-project ya existe (no se sobreescribió).`);
+    return;
+  }
+  const ref = gitOrigin ? parseGitRemote(gitOrigin) : null;
+  if (!ref) {
+    console.log(`ℹ️  Sin remoto git reconocible: omitido .ariadne-project (pide al asistente \x1b[33minit_project\x1b[0m).`);
+    return;
+  }
+  const isRemote = !serverUrl.includes("localhost") && !serverUrl.includes("127.0.0.1");
+  const base = isRemote ? `${serverUrl.replace(/\/mcp\/?$/, "").replace(/\/+$/, "")}/api` : serverUrl;
+  try {
+    const known = await fetchKnownRepos(base, token && isRemote ? { headers: { Authorization: `Bearer ${token}` } } : {});
+    const match = matchProjectsByRemote(ref, known.projects, known.standalone);
+    if (match.status === "exact") {
+      await writeFile(target, buildAriadneProjectFile(match.candidates[0].projectId), "utf-8");
+      console.log(`✅ \x1b[32mCreado .ariadne-project\x1b[0m (proyecto "${match.candidates[0].projectName}"). Considera subirlo a git.`);
+    } else if (match.status === "none") {
+      console.log(`⚠️  El repo ${ref.owner}/${ref.repo} no está indexado en Ariadne: .ariadne-project omitido. Pide a un admin que lo registre.`);
+    } else {
+      console.log(`ℹ️  ${match.candidates.length} proyecto(s) posibles para ${ref.owner}/${ref.repo}: pide al asistente \x1b[33minit_project\x1b[0m para confirmarlo.`);
+    }
+  } catch (e) {
+    console.log(`ℹ️  No se pudo consultar los repos indexados (${e instanceof Error ? e.message : String(e)}): .ariadne-project omitido.`);
+  }
 }
 
 export async function runAriadneLink(): Promise<void> {
@@ -292,6 +327,9 @@ export async function runAriadneLink(): Promise<void> {
   };
   await writeFile(configJsonPath, JSON.stringify(ariadneConfig, null, 2) + "\n", "utf-8");
   console.log(`✅ \x1b[32mRegistrado .ariadne/config.json\x1b[0m`);
+
+  // 7b. .ariadne-project (solo si el repo está indexado y la coincidencia es exacta)
+  await ensureAriadneProjectFile(cwd, serverUrl, token, gitOrigin);
 
   // 8. Hook git post-commit (idempotente): sincroniza al grafo los archivos de cada commit
   const hook = await installPostCommitHook(cwd);
