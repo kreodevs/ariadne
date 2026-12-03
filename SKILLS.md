@@ -26,7 +26,7 @@ Returns project IDs, repo names, and branches. In multi-root projects, use `root
 
 5. **Check for duplicates before writing** — `find_similar_implementations` before implementing any new utility, validator, or helper. It uses vector search against the codebase.
 
-6. **Pre-commit review** — `analyze_local_changes(workspaceRoot)` before every commit. It runs `git diff --cached` against the graph and flags broken dependencies, orphaned code, and risky edits.
+6. **Pre-commit review** — `detect_changes()` before every commit. It runs `git diff` (mode `staged` by default; also `unstaged` or `all`) against the graph and returns changed files, per-symbol dependents and a risk level (ALTO/MEDIO/BAJO). For a deeper, LLM-based review of a diff or a GitHub PR use `review_diff`.
 
 7. **Verify graph freshness** — If results look wrong or incomplete, call `get_sync_status(projectId)`. The graph may be stale.
 
@@ -86,10 +86,27 @@ Returns project IDs, repo names, and branches. In multi-root projects, use `root
 | Tool | Required params | What it does |
 |------|----------------|--------------|
 | `get_modification_plan` | `userDescription` | Returns `filesToModify` + `questionsToRefine`. |
-| `analyze_local_changes` | none (optional `workspaceRoot` or `stagedDiff`) | Pre-commit: diff against graph, returns impact per change. |
-| `review_diff` | none (optional `diff` or `prUrl`) | Review any diff or PR with legacy context. |
-| `get_sync_status` | none (optional `projectId`) | Last sync timestamp and status. |
+| `validate_change_plan` | `ChangePlan` JSON | **Gate 2** (mandatory before multi-file edits). Verdict `APPROVED` \| `APPROVED_WITH_WARNINGS` \| `BLOCKED`; stop on `BLOCKED`. |
+| `validate_tasks_json` | Forge `tasksJson` | Gate 2 for Forge deliverables: maps `migration_tasks` to a ChangePlan and validates it. |
+| `detect_changes` | none (optional `mode`: `staged` \| `unstaged` \| `all`, `workspaceRoot` or `diff`) | Pre-commit blast radius. JSON: `changedFiles`, `affectedSymbols[]` (name, changeType, risk, dependentCount), `summary {high, medium, low}`. |
+| `analyze_local_changes` | same as `detect_changes` | **Deprecated alias** of `detect_changes` (Markdown output). Prefer `detect_changes`. |
+| `review_diff` | none (optional `diff` or `prUrl`, `projectId`) | Deep multi-lens review (correctness, security, legacy safety, data integrity, architecture) of a unified diff or a **GitHub** PR URL. Returns findings with severity and confidence. Slower and LLM-backed: use for risky changes, not on every commit. |
+| `get_sync_status` | none (optional `projectId`) | Last sync timestamp and status; `stale` means resync before trusting results. |
 | `get_project_standards` | `projectId` | Prettier, ESLint, tsconfig config snippets. |
+
+### Sync, C4 & export
+
+| Tool | Required params | What it does |
+|------|----------------|--------------|
+| `sync_local_file` | `filePath` (optional `content`) | Pushes a local (uncommitted) file to the graph in real time; reads from disk if `content` is omitted. |
+| `query_graph` | `query` | Read-only Cypher for structural questions (dead code, CALLS, IMPORTS). |
+| `get_c4_model` | `projectId` | C4 model (context, container, component) as JSON. |
+| `generate_c4_diagram` | `projectId` | Regenerates C4 diagrams (HTML) and returns their URLs. |
+| `diff_c4_model` | `projectId`, `fromSnapshotId`, `toSnapshotId` | Compares two C4 snapshots. |
+| `generate_legacy_documentation` | scope | MDD (documentation) of a repo or bounded scope. |
+| `generate_merged_project_mdd` | `projectId` | Merged MDD for a multi-root project. |
+| `export_brownfield_parity_pack` / `export_brownfield_project_parity_pack` | `repositoryId` / `projectId` | Brownfield parity pack (single repo / multi-root) for The Forge. |
+| `generate_scaffold_from_mdd` | `projectId` or `repositoryId` | Nest/React/Prisma skeleton from a persisted MDD (no business logic). |
 
 ## Workflow patterns
 
@@ -102,7 +119,7 @@ Returns project IDs, repo names, and branches. In multi-root projects, use `root
 4. get_implementation_details(symbolName) for key components
 5. Write the code
 6. validate_before_edit(nodeName) on any modified component
-7. analyze_local_changes(workspaceRoot="/path/to/repo") ← pre-commit
+7. detect_changes(workspaceRoot="/path/to/repo") ← pre-commit
 ```
 
 ### Pattern B: Refactoring / renaming
@@ -114,7 +131,7 @@ Returns project IDs, repo names, and branches. In multi-root projects, use `root
 4. get_affected_scopes(nodeName) ← full blast radius
 5. validate_before_edit(nodeName) ← prop contract check
 6. Refactor
-7. analyze_local_changes() ← verify nothing broke
+7. detect_changes() ← verify nothing broke
 ```
 
 ### Pattern C: Understanding unknown code
@@ -135,6 +152,16 @@ Returns project IDs, repo names, and branches. In multi-root projects, use `root
 3. get_debt_report(projectId) ← orphan nodes
 4. For each candidate: get_references(symbolName) to double-check
 5. Remove only if truly unused
+```
+
+### Pattern E: Review before commit and before the PR
+
+```
+1. get_sync_status(projectId) ← stale? resync first
+2. detect_changes(mode="all") ← blast radius of everything pending
+3. Fix every ALTO item (removed symbols with dependents, symbols with 10+ dependents)
+4. Risky change? review_diff(diff=<git diff base...HEAD>) ← deep review; verify each finding
+5. Open the PR: the repo's `pr-impact` workflow (if enabled) posts a single impact comment
 ```
 
 ## Error responses

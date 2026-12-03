@@ -174,3 +174,73 @@ export function buildDetectChangesResult(
 
   return { mode, changedFiles, affectedSymbols, summary };
 }
+
+// ---------------------------------------------------------------------------
+//  Impacto por archivo (comentario de impacto en PRs)
+// ---------------------------------------------------------------------------
+
+export type FileSymbolChanges = {
+  path: string;
+  removed: string[];
+  added: string[];
+  edited: string[];
+};
+
+const CODE_FILE_RE = /\.(?:tsx?|jsx?|mjs|cjs)$/i;
+const NON_METHOD_KEYWORDS = new Set([
+  'if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'constructor', 'else', 'with', 'super',
+]);
+/** Método de clase (p. ej. Nest): `  async create(dto: Dto): Promise<X> {`. */
+const METHOD_RE =
+  /^\s{2,}(?:(?:public|private|protected|static|async|override|readonly)\s+)*(\w+)\s*(?:<[^>]*>)?\([^)]*\)\s*(?::\s*[^{;=]+)?\{\s*$/;
+
+function extractSymbolsWithMethods(line: string, allowJsx: boolean): string[] {
+  // Patrón JSX (índice 3) fuera: `Promise<X>` en .ts no es un componente; en .tsx se exige que `<` no siga a un identificador.
+  const symbols: string[] = [];
+  SYMBOL_PATTERNS.forEach((re, i) => {
+    if (i === 3) return;
+    re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(line)) !== null) if (m[1] && !symbols.includes(m[1])) symbols.push(m[1]);
+  });
+  if (allowJsx) {
+    const jsx = /(?<![\w$>)\]])<([A-Z][a-zA-Z0-9]*)[\s/>]/g;
+    let m: RegExpExecArray | null;
+    while ((m = jsx.exec(line)) !== null) if (!symbols.includes(m[1])) symbols.push(m[1]);
+  }
+  const mm = METHOD_RE.exec(line);
+  if (mm && !NON_METHOD_KEYWORDS.has(mm[1]) && !symbols.includes(mm[1])) symbols.push(mm[1]);
+  return symbols;
+}
+
+/**
+ * Como `parseDiffSymbols` pero agrupado por archivo (solo código JS/TS) y con detección de
+ * métodos de clase. Permite consultar el grafo por (ruta, nombre) y evitar colisiones de nombres.
+ */
+export function parseDiffSymbolsByFile(diff: string): FileSymbolChanges[] {
+  const sections = diff.split(/^diff --git /m).slice(1);
+  const out: FileSymbolChanges[] = [];
+  for (const section of sections) {
+    const lines = section.split(/\r?\n/);
+    const header = /^a\/(.+?) b\/(.+)$/.exec(lines[0] ?? '');
+    if (!header) continue;
+    const path = header[2];
+    if (!CODE_FILE_RE.test(path)) continue;
+
+    const allowJsx = /\.[jt]sx$/i.test(path);
+    const inMinus = new Set<string>();
+    const inPlus = new Set<string>();
+    for (const line of lines.slice(1)) {
+      if (line.startsWith('-') && !line.startsWith('---')) {
+        for (const s of extractSymbolsWithMethods(line.slice(1), allowJsx)) inMinus.add(s);
+      } else if (line.startsWith('+') && !line.startsWith('+++')) {
+        for (const s of extractSymbolsWithMethods(line.slice(1), allowJsx)) inPlus.add(s);
+      }
+    }
+    const removed = [...inMinus].filter((s) => !inPlus.has(s));
+    const edited = [...inMinus].filter((s) => inPlus.has(s));
+    const added = [...inPlus].filter((s) => !inMinus.has(s));
+    if (removed.length || edited.length || added.length) out.push({ path, removed, added, edited });
+  }
+  return out;
+}

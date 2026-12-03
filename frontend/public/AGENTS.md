@@ -37,7 +37,7 @@ Cuando no hay `.ariadne-project`:
 | Preguntas abiertas en lenguaje natural ("¿cómo funciona X?", "explica el flujo de Y") | **`ask_codebase`** | Ingest u orchestrator (grafo + archivos físicos). Opcional **`scope`**, **`twoPhase`**, **`responseMode`**. **`evidence_first`** → JSON **MDD 7 secciones** (LegacyCoordinator); con orchestrator `mdd-evidence` interno. Requiere INGEST_URL + LLM. |
 | Búsqueda por término, exploración | `semantic_search`, `find_similar_implementations` | Consulta directa al grafo. |
 | Antes de editar componente/función | `validate_before_edit` | Ver sección Flujo SDD. |
-| **Antes del commit (revisión preventiva)** | **`analyze_local_changes`** | Revisa cambios en stage contra el grafo; tabla de impacto (Eliminación/Modificación/Nuevo, riesgo ALTO/MEDIO/BAJO). Pasar `workspaceRoot` o `stagedDiff`. |
+| **Antes del commit (revisión preventiva)** | **`detect_changes`** (alias deprecado: `analyze_local_changes`) | Revisa cambios en stage contra el grafo; tabla de impacto (Eliminación/Modificación/Nuevo, riesgo ALTO/MEDIO/BAJO). Pasar `workspaceRoot` o `stagedDiff`. |
 
 **Proyecto por nombre:** Ejecuta `list_known_projects` y localiza el elemento por `name`. Para **`get_project_analysis`**, preferir **`roots[].id`**; si usas el **`id` del proyecto** y hay varios repos, pasa **`currentFilePath`**. Para **`get_modification_plan`** en multi-root, **`roots[].id`** del repo donde está el código.
 

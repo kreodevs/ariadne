@@ -3,12 +3,13 @@
  */
 import { useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, BookOpen, Cpu, Sparkles } from 'lucide-react';
+import { ArrowLeft, BookOpen, Cpu, Rocket, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DocViewer, type DocViewerDoc, type ManualSlug } from '@/components/DocViewer';
 import { cn } from '@/lib/utils';
 
 const sections = [
+  { to: '/ayuda/guia', label: 'Guía para devs', title: 'Guía para desarrolladores', description: 'Conecta Cursor o Claude, revisa tus cambios y usa el comentario de impacto en PRs.', icon: Rocket },
   { to: '/ayuda/mcp', label: 'MCP', title: 'Ayuda — MCP FalkorSpecs', description: 'Herramientas del servidor MCP y buenas prácticas.', icon: Cpu },
   { to: '/ayuda/skills', label: 'Skills', title: 'Skill FalkorSpecs MCP', description: 'Uso del skill en el IDE y parámetros.', icon: Sparkles },
   { to: '/ayuda/manual', label: 'Manual', title: 'Manual de uso', description: 'Guías de arquitectura, ingestión, chat y más.', icon: BookOpen },
@@ -51,7 +52,8 @@ function getDocFromPath(pathname: string): { doc: DocViewerDoc; manualSlug?: Man
   }
   if (pathname.endsWith('/manual')) return { doc: 'manual' };
   if (pathname.endsWith('/skills')) return { doc: 'skills' };
-  return { doc: 'mcp' };
+  if (pathname.endsWith('/mcp')) return { doc: 'mcp' };
+  return { doc: 'guia' };
 }
 
 function getSectionTitle(doc: DocViewerDoc, manualSlug?: ManualSlug | null): string {
@@ -86,7 +88,7 @@ export function Ayuda() {
 
   useEffect(() => {
     if (location.pathname === '/ayuda' || location.pathname === '/ayuda/') {
-      navigate('/ayuda/mcp', { replace: true });
+      navigate('/ayuda/guia', { replace: true });
     }
   }, [location.pathname, navigate]);
 
@@ -97,8 +99,8 @@ export function Ayuda() {
       <div className={panelIntroClass}>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">Ayuda</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--foreground-muted)]">
-          Documentación integrada: servidor MCP, skills de Cursor y manual técnico. Elige una sección; en el manual
-          puedes navegar entre capítulos con los enlaces del documento.
+          Empieza por la guía para desarrolladores: cómo conectar tu editor, revisar tus cambios y usar el comentario de
+          impacto en los PRs. Después, el detalle del MCP, los skills y el manual de operación.
         </p>
       </div>
 
@@ -178,7 +180,7 @@ export function Ayuda() {
               )}
             >
               <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--foreground-muted)]">
-                <Link to="/ayuda/mcp" className="font-medium hover:text-[var(--foreground)]">
+                <Link to="/ayuda/guia" className="font-medium hover:text-[var(--foreground)]">
                   Ayuda
                 </Link>
                 <span aria-hidden className="text-[var(--foreground-subtle)]">

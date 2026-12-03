@@ -10,6 +10,7 @@
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | **notebooklm/INSTALACION_MCP_CURSOR.md** | Instalación del MCP AriadneSpecs para Cursor (configuración, variables, troubleshooting). |
 | **notebooklm/MCP_AYUDA.md** | Ayuda resumida: instalación, escenarios, herramientas, troubleshooting. Se muestra en la sección Ayuda del frontend. |
+| **manual/GUIA_DESARROLLADORES.md** | Guía para desarrolladores: conectar Cursor/Claude Code, flujo diario, revisión de cambios (`detect_changes`, `review_diff`) y comentario de impacto en PRs. Primera sección de Ayuda. |
 | **manual/README.md** | Manual de uso y validación (puesta en marcha, uso por componente, tests y comprobación). |
 | **manual/CONFIGURACION_Y_USO.md** | Configuración y uso (variables de entorno, credenciales en BD, flujos de trabajo, troubleshooting). |
 

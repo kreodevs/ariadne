@@ -2,6 +2,8 @@
 
 Este manual describe cómo poner en marcha, usar y validar el monorepo Ariadne (AriadneSpecs): ingesta de repositorios, API de grafo, orquestador, servidor MCP y frontend de administración.
 
+> **¿Eres desarrollador y solo quieres usar Ariadne?** Empieza por la [Guía para desarrolladores](GUIA_DESARROLLADORES.md): conexión con Cursor/Claude, revisión de cambios y comentario de impacto en PRs.
+
 > **Configuración detallada:** Para variables de entorno, credenciales (Bitbucket/GitHub), webhook, MCP y troubleshooting, ver [CONFIGURACION_Y_USO.md](CONFIGURACION_Y_USO.md).
 
 ## 1. Introducción y arquitectura mínima
@@ -123,16 +125,18 @@ Tras cada sync (normal o resync), se ejecuta automáticamente el indexado de emb
 
 Servidor por **Streamable HTTP** (puerto 8080 en el contenedor, path `/mcp`). **Compose dev** expone **`127.0.0.1:9888`** → `8080` para no chocar con otros servicios en `:8080`. En Cursor: `url`: `http://127.0.0.1:9888/mcp`. En el host sin Docker: `PORT=8080 node dist/index.js` (tras `npm run build`) y `http://localhost:8080/mcp`.
 
-Herramientas expuestas:
+Herramientas expuestas (42), agrupadas por propósito. Detalle de parámetros en [mcp_server_specs.md](../notebooklm/mcp_server_specs.md); guía de uso para desarrolladores en [GUIA_DESARROLLADORES.md](GUIA_DESARROLLADORES.md).
 
-- **get_component_graph** — Árbol de dependencias de un componente (`componentName`, `depth` opcional).
-- **get_legacy_impact** — Qué componentes/funciones se ven afectados si se modifica el nodo (`nodeName`).
-- **get_contract_specs** — Props y firma del componente (`componentName`, `projectId`, `currentFilePath` opcionales).
-- **get_functions_in_file** — Funciones y componentes en un archivo (`path`, `projectId`, `currentFilePath` opcionales).
-- **get_import_graph** — Imports y contenido del archivo (`filePath`, `projectId`, `currentFilePath` opcionales).
-- **get_file_content** — Contenido de un archivo del repo (`path`, `projectId`, `currentFilePath`, `ref`). Requiere INGEST_URL.
-- **validate_before_edit** — OBLIGATORIO antes de editar: devuelve impacto + contrato en un solo llamado.
-- **semantic_search** — Búsqueda por palabra clave en componentes, funciones y archivos (`query`, `projectId`, `limit`).
+| Grupo | Herramientas |
+|-------|--------------|
+| **Descubrimiento** | `list_known_projects` (ejecutar al inicio), `semantic_search`, `find_similar_implementations`, `ask_codebase`, `query_graph` (Cypher de solo lectura) |
+| **Lectura de código** | `get_file_content`, `get_file_context`, `get_definitions`, `get_references`, `get_implementation_details`, `get_functions_in_file`, `get_import_graph` |
+| **Arquitectura y contratos** | `get_component_graph`, `get_legacy_impact`, `get_contract_specs`, `generate_navigation_map`, `extract_design_tokens`, `get_c4_model`, `generate_c4_diagram`, `diff_c4_model` |
+| **Impacto (antes de editar)** | `validate_before_edit` (**obligatoria**), `get_affected_scopes`, `check_breaking_changes` |
+| **Salud del código** | `trace_reachability`, `check_export_usage`, `get_debt_report`, `find_duplicates`, `get_project_analysis` (`diagnostico`, `duplicados`, `reingenieria`, `codigo_muerto`, `seguridad`) |
+| **Planeación y revisión** | `get_modification_plan` (Gate 1), `validate_change_plan` (Gate 2), `validate_tasks_json`, `detect_changes` (impacto pre-commit: `staged`/`unstaged`/`all`), `review_diff` (revisión profunda de un diff o PR de GitHub), `get_sync_status`, `get_project_standards`; `analyze_local_changes` es un **alias deprecado** de `detect_changes` |
+| **Sincronización** | `sync_local_file` (delta local en tiempo real) |
+| **Documentación y exportación** | `generate_legacy_documentation`, `generate_merged_project_mdd`, `export_brownfield_parity_pack`, `export_brownfield_project_parity_pack`, `generate_scaffold_from_mdd` |
 
 ### Frontend
 

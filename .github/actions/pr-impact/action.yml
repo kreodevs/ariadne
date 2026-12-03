@@ -1,0 +1,32 @@
+name: Ariadne · impacto del PR
+description: Publica (o actualiza) un único comentario con el impacto del PR en el grafo de Ariadne. No bloquea el merge.
+inputs:
+  ariadne-url:
+    description: URL base del servidor Ariadne (sin /api).
+    required: true
+  ariadne-token:
+    description: Secret MCP (ari_…) de un usuario bot con rol developer (no admin).
+    required: true
+  github-token:
+    description: Token con pull-requests:write (normalmente github.token).
+    required: true
+  project-id:
+    description: Proyecto Ariadne. Si se omite se lee .ariadne-project.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+    - name: Impacto del PR
+      shell: bash
+      env:
+        ARIADNE_URL: ${{ inputs.ariadne-url }}
+        ARIADNE_TOKEN: ${{ inputs.ariadne-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        ARIADNE_PROJECT_ID: ${{ inputs.project-id }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+      run: node "${{ github.action_path }}/pr-impact.mjs"

@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 const DOCS: Record<string, string> = {
+  guia: '/ayuda-guia.md',
   mcp: '/ayuda-mcp.md',
   skills: '/ayuda-skills.md',
   manual: '/ayuda-manual.md',
@@ -93,7 +94,7 @@ function CustomLink(props: {
   );
 }
 
-export type DocViewerDoc = 'mcp' | 'skills' | 'manual';
+export type DocViewerDoc = 'guia' | 'mcp' | 'skills' | 'manual';
 export type ManualSlug =
   | 'configuracion'
   | 'indice'
@@ -114,20 +115,30 @@ export function DocViewer({
   manualSlug?: ManualSlug | null;
 }) {
   const location = useLocation();
-  const [md, setMd] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ path: string; md?: string; error?: string } | null>(null);
   const docKey = manualSlug ? `manual-${manualSlug}` : doc;
   const path = DOCS[docKey] ?? DOCS[doc];
 
   useEffect(() => {
     if (!path) return;
-    setMd(null);
-    setError(null);
+    let cancelled = false;
     void fetch(path)
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(setMd)
-      .catch((e: Error) => setError(e.message));
+      .then((text) => {
+        if (!cancelled) setResult({ path, md: text });
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setResult({ path, error: e.message });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [path]);
+
+  // El resultado de otra ruta cuenta como "cargando": se deriva en render, sin setState dentro del efecto.
+  const current = result?.path === path ? result : null;
+  const md = current?.md ?? null;
+  const error = current?.error ?? null;
 
   useEffect(() => {
     if (!md) return;

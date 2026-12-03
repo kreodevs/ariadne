@@ -68,6 +68,7 @@ async function bootstrap() {
       pathname.startsWith('/api/llm-settings') ||
       pathname.startsWith('/api/theforge-integration') ||
       pathname.startsWith('/api/system-settings') ||
+      pathname.startsWith('/api/review') ||
       pathname.startsWith('/api/internal'),
     target: ingestUrl,
     changeOrigin: true,
