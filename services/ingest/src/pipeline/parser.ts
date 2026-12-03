@@ -1447,6 +1447,43 @@ function collectFunctionsAndCalls(root: Parser.SyntaxNode, source: string, resul
         result.functions.push({ name, lineRange, description, complexity, nestingDepth, endpointCalls: endpointCalls.length ? endpointCalls : undefined });
     }
   }
+  // Métodos de clase (servicios Nest, etc.): nombre simple para que get_references/validate_before_edit
+  // los encuentren; si ya hay una función con ese nombre en el archivo se califica como `Clase.método`.
+  const methodNames = new Set<string>();
+  const classNodes = [
+    ...findNodesByType(root, 'class_declaration'),
+    ...findNodesByType(root, 'abstract_class_declaration'),
+  ];
+  for (const classNode of classNodes) {
+    const className = getNodeText(source, classNode.childForFieldName('name') ?? classNode);
+    const body = classNode.childForFieldName('body');
+    if (!body || !/^[\w$]+$/.test(className)) continue;
+    for (let i = 0; i < body.childCount; i++) {
+      const member = body.child(i);
+      if (!member || member.type !== 'method_definition') continue;
+      const nameNode = member.childForFieldName('name');
+      const bodyNode = member.childForFieldName('body');
+      if (!nameNode || !bodyNode) continue;
+      const methodName = getNodeText(source, nameNode);
+      if (methodName === 'constructor' || !/^[\w$]+$/.test(methodName)) continue;
+      const name = result.functions.some((f) => f.name === methodName)
+        ? `${className}.${methodName}`
+        : methodName;
+      if (result.functions.some((f) => f.name === name)) continue;
+      const endpointCalls = extractEndpointCalls(bodyNode, source);
+      namedFunctions.push({ name, bodyNode });
+      methodNames.add(name);
+      result.functions.push({
+        name,
+        lineRange: { start: member.startPosition.row + 1, end: member.endPosition.row + 1 },
+        description: getPrecedingJSDoc(source, member.startIndex),
+        complexity: computeCyclomaticComplexity(bodyNode),
+        nestingDepth: computeNestingDepth(bodyNode),
+        endpointCalls: endpointCalls.length ? endpointCalls : undefined,
+      });
+    }
+  }
+
   const definedNames = new Set(result.functions.map((f) => f.name));
   for (const { name: callerName, bodyNode } of namedFunctions) {
     const callNodes = findNodesByType(bodyNode, 'call_expression');
@@ -1454,13 +1491,21 @@ function collectFunctionsAndCalls(root: Parser.SyntaxNode, source: string, resul
       const calleeNode = call.childForFieldName('function') ?? call.childForFieldName('callee');
       if (!calleeNode) continue;
       let calleeName: string | null = null;
+      let viaThis = false;
       if (calleeNode.type === 'identifier') {
         calleeName = getNodeText(source, calleeNode);
       } else if (calleeNode.type === 'member_expression') {
         const prop = calleeNode.childForFieldName('property') ?? calleeNode.lastNamedChild;
         if (prop) calleeName = getNodeText(source, prop);
+        const obj = calleeNode.childForFieldName('object');
+        viaThis = obj?.type === 'this';
       }
       if (!calleeName || calleeName === callerName) continue;
+      // `repo.save()` no debe enlazar con un método propio `save`: los métodos solo se resuelven vía `this.`.
+      if (methodNames.has(calleeName) && calleeNode.type === 'member_expression' && !viaThis) {
+        result.unresolvedCalls.push({ caller: callerName, calleeLocalName: calleeName });
+        continue;
+      }
       if (definedNames.has(calleeName)) {
         result.calls.push({ caller: callerName, callee: calleeName });
       } else {
@@ -1653,9 +1698,7 @@ function collectNestRolesForController(classNode: Parser.SyntaxNode, source: str
     for (let i = 0; i < body.childCount; i++) {
       const ch = body.child(i);
       if (!ch || ch.type !== 'method_definition') continue;
-      for (let j = 0; j < ch.childCount; j++) {
-        const mch = ch.child(j);
-        if (mch?.type !== 'decorator') break;
+      for (const mch of decoratorsOnNodeOrdered(ch)) {
         for (const r of extractRolesFromRolesDecorator(mch, source)) acc.add(r);
       }
     }
@@ -1675,10 +1718,19 @@ const NEST_HTTP_ROUTE_DECORATORS = new Set([
 ]);
 
 /** Decoradores directamente colgando del nodo (clase o método), en orden de fuente. */
+/**
+ * Decoradores de un miembro de clase. Según la versión de la gramática TS de tree-sitter, quedan como
+ * hijos del `method_definition` o como hermanos previos dentro de `class_body`; se juntan ambos casos.
+ */
 function decoratorsOnNodeOrdered(node: Parser.SyntaxNode): Parser.SyntaxNode[] {
-  return [...findNodesByType(node, 'decorator')]
-    .filter((d) => d.parent === node)
-    .sort((a, b) => a.startIndex - b.startIndex);
+  const own = findNodesByType(node, 'decorator').filter((d) => d.parent === node);
+  const preceding: Parser.SyntaxNode[] = [];
+  let prev = node.previousSibling;
+  while (prev && (prev.type === 'decorator' || prev.type === 'comment')) {
+    if (prev.type === 'decorator') preceding.push(prev);
+    prev = prev.previousSibling;
+  }
+  return [...own, ...preceding].sort((a, b) => a.startIndex - b.startIndex);
 }
 
 function nestHttpVerbAndSegmentFromDecorator(
@@ -1838,7 +1890,7 @@ function collectNestHttpRoutesForController(
 }
 
 function getNestDecoratorKind(classNode: Parser.SyntaxNode, source: string): NestKind | null {
-  const decorators = findNodesByType(classNode, 'decorator');
+  const decorators = collectClassLevelDecorators(classNode);
   for (const dec of decorators) {
     const call = dec.childForFieldName('expression') ?? findNodesByType(dec, 'call_expression')[0];
     if (!call || call.type !== 'call_expression') continue;
@@ -1900,7 +1952,7 @@ function collectNestFromClass(
   kind: NestKind,
 ): void {
   if (kind === 'module') {
-    const decorators = findNodesByType(classNode, 'decorator');
+    const decorators = collectClassLevelDecorators(classNode);
     let controllers: string[] = [];
     let providers: string[] = [];
     for (const dec of decorators) {
@@ -1910,7 +1962,7 @@ function collectNestFromClass(
       if (!callee || getNodeText(source, callee) !== 'Module') continue;
       const args = call.childForFieldName('arguments');
       if (args) {
-        const first = args.child(0);
+        const first = args.namedChild(0);
         if (first && (first.type === 'object' || first.type === 'object_type')) {
           controllers = getArrayPropertyNames(first, 'controllers', source);
           providers = getArrayPropertyNames(first, 'providers', source);
@@ -1922,7 +1974,7 @@ function collectNestFromClass(
     return;
   }
   if (kind === 'controller') {
-    const decorators = findNodesByType(classNode, 'decorator');
+    const decorators = collectClassLevelDecorators(classNode);
     let route: string | undefined;
     for (const dec of decorators) {
       const call = dec.childForFieldName('expression') ?? findNodesByType(dec, 'call_expression')[0];

@@ -965,6 +965,38 @@ export interface UnwindModelItem {
   description: string | null;
 }
 
+export interface UnwindNestControllerItem {
+  path: string;
+  name: string;
+  route: string | null;
+  roles: string | null;
+}
+
+export interface UnwindNestRouteItem {
+  path: string;
+  controllerName: string;
+  handlerName: string;
+  httpMethod: string;
+  handlerLine: number;
+  routeSegment: string | null;
+  fullPath: string;
+  httpStatusCode: number | null;
+  roles: string | null;
+  guards: string | null;
+}
+
+export interface UnwindNestNamedItem {
+  path: string;
+  name: string;
+}
+
+/** Relación módulo → controlador/proveedor declarado (`@Module({ controllers, providers })`). */
+export interface UnwindNestDeclaresItem {
+  path: string;
+  moduleName: string;
+  childName: string;
+}
+
 export interface UnwindIngestPayload {
   files: UnwindFileItem[];
   components: UnwindComponentItem[];
@@ -979,6 +1011,12 @@ export interface UnwindIngestPayload {
   routes: UnwindRouteItem[];
   contexts: UnwindContextItem[];
   models: UnwindModelItem[];
+  nestControllers: UnwindNestControllerItem[];
+  nestRoutes: UnwindNestRouteItem[];
+  nestServices: UnwindNestNamedItem[];
+  nestModules: UnwindNestNamedItem[];
+  nestModuleControllers: UnwindNestDeclaresItem[];
+  nestModuleProviders: UnwindNestDeclaresItem[];
 }
 
 /**
@@ -1006,6 +1044,12 @@ export function buildUnwindIngestPayload(
   const routes: UnwindRouteItem[] = [];
   const contexts: UnwindContextItem[] = [];
   const models: UnwindModelItem[] = [];
+  const nestControllers: UnwindNestControllerItem[] = [];
+  const nestRoutes: UnwindNestRouteItem[] = [];
+  const nestServices: UnwindNestNamedItem[] = [];
+  const nestModules: UnwindNestNamedItem[] = [];
+  const nestModuleControllers: UnwindNestDeclaresItem[] = [];
+  const nestModuleProviders: UnwindNestDeclaresItem[] = [];
 
   for (const parsed of parsedFiles) {
     const path = parsed.path;
@@ -1116,6 +1160,43 @@ export function buildUnwindIngestPayload(
         description: m.description?.trim() ?? null,
       });
     }
+
+    const controllerRouteByName = new Map<string, string | undefined>();
+    for (const c of parsed.nestControllers ?? []) {
+      controllerRouteByName.set(c.name, c.route);
+      nestControllers.push({
+        path,
+        name: c.name,
+        route: c.route ?? null,
+        roles: c.roles && c.roles.length > 0 ? JSON.stringify(c.roles) : null,
+      });
+    }
+    for (const rt of parsed.nestHttpRoutes ?? []) {
+      nestRoutes.push({
+        path,
+        controllerName: rt.controllerName,
+        handlerName: rt.handlerName,
+        httpMethod: rt.httpMethod,
+        handlerLine: rt.handlerLine,
+        routeSegment: rt.routeSegment ?? null,
+        fullPath: nestHttpFullPath(controllerRouteByName.get(rt.controllerName), rt.routeSegment),
+        httpStatusCode: rt.httpStatusCode ?? null,
+        roles: rt.roles && rt.roles.length > 0 ? JSON.stringify(rt.roles) : null,
+        guards: rt.guardNames && rt.guardNames.length > 0 ? JSON.stringify(rt.guardNames) : null,
+      });
+    }
+    for (const s of parsed.nestServices ?? []) {
+      nestServices.push({ path, name: s.name });
+    }
+    for (const mod of parsed.nestModules ?? []) {
+      nestModules.push({ path, name: mod.name });
+      for (const childName of mod.controllers) {
+        nestModuleControllers.push({ path, moduleName: mod.name, childName });
+      }
+      for (const childName of mod.providers) {
+        nestModuleProviders.push({ path, moduleName: mod.name, childName });
+      }
+    }
   }
 
   for (const rc of resolvedCalls) {
@@ -1141,6 +1222,12 @@ export function buildUnwindIngestPayload(
     routes,
     contexts,
     models,
+    nestControllers,
+    nestRoutes,
+    nestServices,
+    nestModules,
+    nestModuleControllers,
+    nestModuleProviders,
   };
 }
 
@@ -1391,6 +1478,126 @@ export async function executeUnwindIngestion(
        MATCH (model:Model {path: m.path, name: m.name, projectId: $projectId, repoId: $repoId})
        MERGE (f)-[:CONTAINS]->(model)`,
       payload.models,
+      batchSize,
+      staticParams,
+    );
+  }
+
+  // 11. NestJS: controladores, rutas HTTP, servicios y módulos (paridad con buildCypherForFile)
+  if (payload.nestControllers.length > 0) {
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS c
+       MERGE (nc:NestController {path: c.path, name: c.name, projectId: $projectId, repoId: $repoId})
+       ON CREATE SET nc.route = c.route, nc.roles = c.roles
+       ON MATCH SET nc.route = c.route, nc.roles = c.roles`,
+      payload.nestControllers,
+      batchSize,
+      staticParams,
+    );
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS c
+       MATCH (f:File {path: c.path, projectId: $projectId, repoId: $repoId})
+       MATCH (nc:NestController {path: c.path, name: c.name, projectId: $projectId, repoId: $repoId})
+       MERGE (f)-[:CONTAINS]->(nc)`,
+      payload.nestControllers,
+      batchSize,
+      staticParams,
+    );
+  }
+  if (payload.nestRoutes.length > 0) {
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS r
+       MERGE (nr:NestRoute {path: r.path, controllerName: r.controllerName, handlerName: r.handlerName, projectId: $projectId, repoId: $repoId})
+       ON CREATE SET nr.httpMethod = r.httpMethod, nr.handlerLine = r.handlerLine, nr.routeSegment = r.routeSegment, nr.fullPath = r.fullPath, nr.httpStatusCode = r.httpStatusCode, nr.roles = r.roles, nr.guards = r.guards
+       ON MATCH SET nr.httpMethod = r.httpMethod, nr.handlerLine = r.handlerLine, nr.routeSegment = r.routeSegment, nr.fullPath = r.fullPath, nr.httpStatusCode = r.httpStatusCode, nr.roles = r.roles, nr.guards = r.guards`,
+      payload.nestRoutes,
+      batchSize,
+      staticParams,
+    );
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS r
+       MATCH (f:File {path: r.path, projectId: $projectId, repoId: $repoId})
+       MATCH (nr:NestRoute {path: r.path, controllerName: r.controllerName, handlerName: r.handlerName, projectId: $projectId, repoId: $repoId})
+       MERGE (f)-[:CONTAINS]->(nr)`,
+      payload.nestRoutes,
+      batchSize,
+      staticParams,
+    );
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS r
+       MATCH (nc:NestController {path: r.path, name: r.controllerName, projectId: $projectId, repoId: $repoId})
+       MATCH (nr:NestRoute {path: r.path, controllerName: r.controllerName, handlerName: r.handlerName, projectId: $projectId, repoId: $repoId})
+       MERGE (nc)-[:DECLARES_ROUTE]->(nr)`,
+      payload.nestRoutes,
+      batchSize,
+      staticParams,
+    );
+  }
+  if (payload.nestServices.length > 0) {
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS s
+       MERGE (ns:NestService {path: s.path, name: s.name, projectId: $projectId, repoId: $repoId})`,
+      payload.nestServices,
+      batchSize,
+      staticParams,
+    );
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS s
+       MATCH (f:File {path: s.path, projectId: $projectId, repoId: $repoId})
+       MATCH (ns:NestService {path: s.path, name: s.name, projectId: $projectId, repoId: $repoId})
+       MERGE (f)-[:CONTAINS]->(ns)`,
+      payload.nestServices,
+      batchSize,
+      staticParams,
+    );
+  }
+  if (payload.nestModules.length > 0) {
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS m
+       MERGE (nm:NestModule {path: m.path, name: m.name, projectId: $projectId, repoId: $repoId})`,
+      payload.nestModules,
+      batchSize,
+      staticParams,
+    );
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS m
+       MATCH (f:File {path: m.path, projectId: $projectId, repoId: $repoId})
+       MATCH (nm:NestModule {path: m.path, name: m.name, projectId: $projectId, repoId: $repoId})
+       MERGE (f)-[:CONTAINS]->(nm)`,
+      payload.nestModules,
+      batchSize,
+      staticParams,
+    );
+  }
+  if (payload.nestModuleControllers.length > 0) {
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS d
+       MATCH (nm:NestModule {path: d.path, name: d.moduleName, projectId: $projectId, repoId: $repoId})
+       MATCH (nc:NestController {path: d.path, name: d.childName, projectId: $projectId, repoId: $repoId})
+       MERGE (nm)-[:DECLARES]->(nc)`,
+      payload.nestModuleControllers,
+      batchSize,
+      staticParams,
+    );
+  }
+  if (payload.nestModuleProviders.length > 0) {
+    await executeUnwindBatch(
+      client,
+      `UNWIND $batch AS d
+       MATCH (nm:NestModule {path: d.path, name: d.moduleName, projectId: $projectId, repoId: $repoId})
+       MATCH (ns:NestService {path: d.path, name: d.childName, projectId: $projectId, repoId: $repoId})
+       MERGE (nm)-[:DECLARES]->(ns)`,
+      payload.nestModuleProviders,
       batchSize,
       staticParams,
     );
