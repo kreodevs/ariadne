@@ -366,8 +366,13 @@ export class ChatCypherService {
     projectId: string,
     cypher: string,
     extraParams?: Record<string, unknown>,
+    options?: { limit?: number; appendLimit?: boolean },
   ): Promise<unknown[]> {
-    const guarded = guardCypherQuery(cypher, { projectId, limit: 50 });
+    const guarded = guardCypherQuery(cypher, {
+      projectId,
+      limit: options?.limit ?? 50,
+      appendLimit: options?.appendLimit ?? true,
+    });
     const guardedCypher = guarded.query;
 
     return this.querySemaphore.run(async () => {
@@ -387,7 +392,7 @@ export class ChatCypherService {
       try {
         for (const s of shards) {
           const graph = client.selectGraph(s.graphName);
-          const params = { projectId: s.cypherProjectId, ...guarded.params, ...extraParams };
+          const params = { ...guarded.params, ...extraParams, projectId: s.cypherProjectId };
           const res = await graph.query(guardedCypher, { params });
           const rows = (res as { data?: Record<string, unknown>[] })?.data ?? [];
           for (const row of rows) {

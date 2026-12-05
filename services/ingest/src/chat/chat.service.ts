@@ -1050,12 +1050,13 @@ Sé conciso en los párrafos pedagógicos. Usa bullet points y tablas. Incluye T
     const repo = await this.repos.findOne(repositoryId);
     const projectId = await this.resolveProjectIdForRepo(repo.id);
     const sc = modificationPlanScopeCypher(scope);
-    const scopeParams = { ...sc.params, projectId, repoId: repo.id };
+    const scopeParams = { ...sc.params, repoId: repo.id };
 
     const indexedRows = (await this.cypher.executeCypher(
       projectId,
       `MATCH (f:File) WHERE (f.projectId = $projectId OR f.projectId = $repoId OR f.repoId = $repoId)${sc.fileClause} RETURN f.path as path, coalesce(f.repoId, f.projectId) as repoId`,
       { ...scopeParams },
+      { appendLimit: false },
     )) as Array<{ path: string; repoId: string }>;
 
     const candidatePathRepoSet = new Set<string>();

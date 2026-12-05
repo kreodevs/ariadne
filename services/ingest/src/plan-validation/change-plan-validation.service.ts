@@ -505,6 +505,7 @@ export class ChangePlanValidationService {
       graphProjectId,
       `MATCH (f:File) WHERE f.projectId = $projectId RETURN f.path AS path`,
       {},
+      { appendLimit: false },
     )) as Array<{ path?: string }>;
     const set = new Set<string>();
     for (const r of rows) {

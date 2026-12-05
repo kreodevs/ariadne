@@ -115,4 +115,55 @@ describe('ChangePlanValidationService', () => {
     expect(report.verdict).toBe('BLOCKED');
     expect(report.checks.some((c) => c.id === 'TASK_DEPENDS_ON' && c.status === 'fail')).toBe(true);
   });
+
+  it('loads indexed paths with appendLimit: false so files past index 50 pass FILE_EXISTS', async () => {
+    const manyPaths = Array.from({ length: 80 }, (_, i) => `src/file-${i}.ts`);
+    manyPaths.push('src/components/Foo.tsx');
+    const executeCypher = vi.fn(
+      async (
+        _pid: string,
+        query: string,
+        params?: Record<string, unknown>,
+        options?: { appendLimit?: boolean },
+      ) => {
+        if (query.includes('MATCH (f:File)')) {
+          const rows = manyPaths.map((path) => ({ path }));
+          return options?.appendLimit === false ? rows : rows.slice(0, 50);
+        }
+        if (query.includes('n.name = $name') && params?.name === 'Foo') {
+          return [{ name: 'Foo' }];
+        }
+        return [];
+      },
+    );
+    const svc = new ChangePlanValidationService(
+      { executeCypher } as never,
+      { getModificationPlanFilesOnlyByProject: vi.fn(async () => []) } as never,
+      { findOne: vi.fn(async () => null), getProjectIdsForRepo: vi.fn(async () => ['proj-1']) } as never,
+      { findOne: vi.fn(async () => ({ id: 'proj-1' })) } as never,
+      {
+        getStatusForProjectOrRepo: vi.fn(async () => ({
+          status: 'up_to_date',
+          lastSync: new Date().toISOString(),
+          lastCommitSha: 'abc',
+          stale: false,
+          staleAfterHours: 72,
+          recommendation: null,
+          details: [],
+          repositories: [],
+        })),
+        isStaleBlocked: vi.fn(() => true),
+      } as never,
+    );
+
+    const report = await svc.validate('proj-1', basePlan());
+    expect(report.verdict).toBe('APPROVED');
+    expect(report.fileResults[0]?.existsInGraph).toBe(true);
+    expect(executeCypher).toHaveBeenCalledWith(
+      'proj-1',
+      expect.stringContaining('MATCH (f:File)'),
+      {},
+      { appendLimit: false },
+    );
+  });
 });
