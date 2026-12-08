@@ -43,10 +43,39 @@ const EXT_CANDIDATES = [
   '/index.cjs',
 ];
 
+/**
+ * TypeScript ESM escribe el import con la extensión de SALIDA (`./x.js`) aunque el archivo sea `x.ts`.
+ * Mapa extensión escrita → extensiones de fuente posibles.
+ */
+const JS_TO_SOURCE_EXT: Record<string, string[]> = {
+  '.js': ['.ts', '.tsx'],
+  '.jsx': ['.tsx'],
+  '.mjs': ['.mts'],
+  '.cjs': ['.cts'],
+};
+
+/** Normaliza `.` y `..` de una ruta relativa al repo. `null` si sube por encima de la raíz. */
+function normalizeRepoPath(p: string): string | null {
+  const out: string[] = [];
+  for (const seg of p.split('/')) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') {
+      if (out.length === 0) return null;
+      out.pop();
+    } else {
+      out.push(seg);
+    }
+  }
+  return out.join('/');
+}
+
 function tryResolve(basePath: string, existingPaths: Set<string>): string | null {
   const normalized = basePath.replace(/\/index\.(js|jsx|ts|tsx)$/, '');
+  const jsExt = /\.(?:js|jsx|mjs|cjs)$/.exec(basePath)?.[0];
+  const stem = jsExt ? basePath.slice(0, -jsExt.length) : null;
   const variants = [
     basePath,
+    ...(stem !== null ? (JS_TO_SOURCE_EXT[jsExt!] ?? []).map((ext) => stem + ext) : []),
     ...EXT_CANDIDATES.map((ext) => basePath + ext),
     ...EXT_CANDIDATES.map((ext) => normalized + ext),
   ];
@@ -102,8 +131,8 @@ export function resolveImportPath(
 ): string | null {
   if (specifier.startsWith('.')) {
     const base = fromPath.slice(0, fromPath.lastIndexOf('/') + 1);
-    const joined = (base + specifier).replace(/\/+/g, '/').replace(/\/\.\//g, '/');
-    return tryResolve(joined, existingPaths);
+    const joined = normalizeRepoPath(base + specifier);
+    return joined === null ? null : tryResolve(joined, existingPaths);
   }
 
   const prefix = opts?.prefix ?? fromPath.split('/').slice(0, 2).join('/') + '/';

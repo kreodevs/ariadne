@@ -1326,6 +1326,13 @@ function createMcpServer(): Server {
 
 type GraphType = Awaited<ReturnType<typeof getGraph>>;
 
+/**
+ * Nombre a mostrar de un nodo contenido en un File. Los `NestRoute` no tienen `name`: se identifican
+ * por método + ruta + handler, así que se muestra `GET /ruta → handler` en vez de una línea vacía.
+ */
+const CONTAINED_NODE_DISPLAY_NAME =
+  "coalesce(n.name, n.httpMethod + ' ' + n.fullPath + ' → ' + n.handlerName)";
+
 /** Verifica si existe un nodo con el nombre dado (Component, Function, Model, Hook). */
 async function nodeExists(
   graph: GraphType,
@@ -2320,7 +2327,7 @@ LIMIT 100`;
         isError: true,
       };
     }
-    const q = `MATCH (f:File {path: $path${matchProject}})-[:CONTAINS]->(n) RETURN labels(n)[0] AS label, n.name AS name`;
+    const q = `MATCH (f:File {path: $path${matchProject}})-[:CONTAINS]->(n) RETURN labels(n)[0] AS label, ${CONTAINED_NODE_DISPLAY_NAME} AS name`;
     const result = await graph.query(q, { params }) as { data?: Array<Record<string, unknown>> };
     const data = (result.data ?? []);
     const markdown = formatFunctionsInFile(graphPath, data);
@@ -2347,7 +2354,7 @@ LIMIT 100`;
     const matchProject = resolvedProjectId ? ", projectId: $projectId" : "";
     if (resolvedProjectId) params.projectId = resolvedProjectId;
     const importsQ = `MATCH (f:File {path: $path${matchProject}})-[:IMPORTS]->(imp:File) RETURN imp.path AS path`;
-    const containsQ = `MATCH (f:File {path: $path${matchProject}})-[:CONTAINS]->(n) RETURN labels(n)[0] AS label, n.name AS name`;
+    const containsQ = `MATCH (f:File {path: $path${matchProject}})-[:CONTAINS]->(n) RETURN labels(n)[0] AS label, ${CONTAINED_NODE_DISPLAY_NAME} AS name`;
     const existsFileQ = `MATCH (f:File {path: $path${matchProject}}) RETURN 1 AS x LIMIT 1`;
     const existsFileRes = (await graph.query(existsFileQ, { params })) as { data?: unknown[][] };
     if ((existsFileRes.data ?? []).length === 0) {
@@ -4536,7 +4543,7 @@ LIMIT 100`;
     if (projectId) params.projectId = projectId;
     const [importsQ, containsQ] = [
       `MATCH (f:File {path: $path${matchProj}})-[:IMPORTS]->(imp:File) RETURN imp.path AS path`,
-      `MATCH (f:File {path: $path${matchProj}})-[:CONTAINS]->(n) RETURN labels(n)[0] AS label, n.name AS name`,
+      `MATCH (f:File {path: $path${matchProj}})-[:CONTAINS]->(n) RETURN labels(n)[0] AS label, ${CONTAINED_NODE_DISPLAY_NAME} AS name`,
     ];
     const [importsRes, containsRes, fileResult] = await Promise.all([
       graph.query(importsQ, { params }) as Promise<{ data?: unknown[][] }>,
