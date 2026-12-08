@@ -22,6 +22,7 @@ import { ListToolsRequestSchema, CallToolRequestSchema } from "@modelcontextprot
 import { createLogger, isProjectShardingEnabled, guardCypherQuery, CypherGuardError } from "ariadne-common";
 import { refreshFalkorRuntimeOverrides } from "./falkor-runtime-settings.js";
 import { getGraph, closeFalkor, forEachProjectShardGraph } from "./falkor.js";
+import { locateFileGraph, type ShardWalker } from "./file-graph-locator.js";
 import { getMcpToolCache, closeRedis } from "./redis.js";
 import { loadAriadneProjectConfig, loadAriadneProjectConfigNearFile, resolveAbsolutePath } from "./utils.js";
 import {
@@ -1800,8 +1801,28 @@ async function applyShardingInference(
   return (await inferProjectIdFromPath(g, currentFilePath)) ?? undefined;
 }
 
-/** Resolve path (graph path o IDE path). Abre el grafo acorde a projectId (sharding). */
+/**
+ * Resolve path (graph path o IDE path). Abre el grafo acorde a projectId (sharding) y, si el archivo
+ * no está en ese grafo, lo busca en los demás shards del proyecto (la heurística de `getGraph` puede
+ * no coincidir con el shard donde el ingest lo guardó).
+ */
 async function resolveFileForPath(
+  pathParam: string,
+  projectId?: string | null,
+  currentFilePath?: string | null,
+): Promise<{ graphPath: string; projectId: string | null; graph: GraphType }> {
+  const r = await resolveFileForPathInitial(pathParam, projectId, currentFilePath);
+  const located = await locateFileGraph(
+    r.graph,
+    r.graphPath,
+    r.projectId,
+    forEachProjectShardGraph as unknown as ShardWalker<GraphType>,
+  );
+  return { graphPath: r.graphPath, projectId: located.projectId, graph: located.graph };
+}
+
+/** Resolve path (graph path o IDE path). Abre el grafo acorde a projectId (sharding). */
+async function resolveFileForPathInitial(
   pathParam: string,
   projectId?: string | null,
   currentFilePath?: string | null,
