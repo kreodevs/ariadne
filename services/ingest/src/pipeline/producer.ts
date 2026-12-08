@@ -1578,12 +1578,14 @@ export async function executeUnwindIngestion(
       staticParams,
     );
   }
+  // DECLARES: el controlador/proveedor casi siempre vive en otro archivo que el módulo (se importa),
+  // así que se resuelve por nombre dentro del repo, no por `path`.
   if (payload.nestModuleControllers.length > 0) {
     await executeUnwindBatch(
       client,
       `UNWIND $batch AS d
        MATCH (nm:NestModule {path: d.path, name: d.moduleName, projectId: $projectId, repoId: $repoId})
-       MATCH (nc:NestController {path: d.path, name: d.childName, projectId: $projectId, repoId: $repoId})
+       MATCH (nc:NestController {name: d.childName, projectId: $projectId, repoId: $repoId})
        MERGE (nm)-[:DECLARES]->(nc)`,
       payload.nestModuleControllers,
       batchSize,
@@ -1595,7 +1597,7 @@ export async function executeUnwindIngestion(
       client,
       `UNWIND $batch AS d
        MATCH (nm:NestModule {path: d.path, name: d.moduleName, projectId: $projectId, repoId: $repoId})
-       MATCH (ns:NestService {path: d.path, name: d.childName, projectId: $projectId, repoId: $repoId})
+       MATCH (ns:NestService {name: d.childName, projectId: $projectId, repoId: $repoId})
        MERGE (nm)-[:DECLARES]->(ns)`,
       payload.nestModuleProviders,
       batchSize,

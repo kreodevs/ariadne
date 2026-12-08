@@ -80,3 +80,21 @@ describe('buildUnwindIngestPayload: NestJS', () => {
     expect(cyphers.some((q) => q.includes('DECLARES_ROUTE'))).toBe(true);
   });
 });
+
+describe('executeUnwindIngestion: DECLARES entre archivos distintos', () => {
+  it('enlaza módulo → controlador/servicio por nombre, sin exigir el mismo path', async () => {
+    const payload = payloadFor([
+      ['apps/api/src/projects/projects.controller.ts', CONTROLLER],
+      ['apps/api/src/projects/projects.service.ts', SERVICE],
+      ['apps/api/src/projects/projects.module.ts', MODULE],
+    ]);
+    const run = vi.fn().mockResolvedValue(undefined);
+    await executeUnwindIngestion({ query: run } as never, payload, 'p', 'r');
+    const declares = run.mock.calls.map((c) => String(c[0])).filter((q) => q.includes('[:DECLARES]'));
+    expect(declares).toHaveLength(2);
+    for (const q of declares) {
+      expect(q).toMatch(/\((nc|ns):Nest(Controller|Service) \{name: d\.childName,/);
+      expect(q).not.toMatch(/Nest(Controller|Service) \{path: d\.path/);
+    }
+  });
+});
